@@ -305,6 +305,30 @@ class HostTCDRX(LiteXModule):
                         ready_slots.source.ready.eq(1)),
                     NextState("CHECK_COMMAND"))))
 
+        # Observation only: trigger when a channel-0 block updates its summary.
+        metadata_check = (fsm.ongoing("METADATA") & checked_valid & ready_slots.source.valid &
+            (cmd.channel == 0) & checked_first & ~cmd.first)
+        self.debug_metadata = {
+            "rx_slot_valid": ready_slots.source.valid,
+            "rx_slot_ready": ready_slots.source.ready,
+            "rx_slot_index": ready_slots.source.slot,
+            "rx_slot_tick": ready_slots.source.tick,
+            "rx_slot_gap": ready_slots.source.gap,
+            "rx_expected_tick": expected_tick,
+            "rx_metadata_check": metadata_check,
+            "rx_metadata_mismatch": metadata_check & (ready_slots.source.tick != expected_tick),
+            "rx_metadata_timestamp_error": timestamp_error,
+            "rx_command_valid": cmd.valid,
+            "rx_command_ready": cmd.ready,
+            "rx_command_first": cmd.first,
+            "rx_command_channel": cmd.channel,
+            "rx_command_block_offset": cmd.block_offset,
+            "rx_parent_sequence": cmd.sequence,
+            "rx_release_valid": released.sink.valid,
+            "rx_release_ready": released.sink.ready,
+            "rx_release_slot": released.sink.slot,
+        }
+
 
 def reduce_or(expressions):
     value = Constant(0)
