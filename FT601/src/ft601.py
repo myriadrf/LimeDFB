@@ -11,6 +11,7 @@ import subprocess
 
 from migen               import *
 from migen.genlib        import fifo
+from migen.genlib.cdc    import MultiReg
 from migen.fhdl.specials import Tristate
 
 from litex.build import tools
@@ -53,6 +54,9 @@ class FT601(LiteXModule):
         EP83_wrusedw_width = 12,
         EP83_wwidth        = 64,
         EP83_wsize         = 2048, # packet size in bytes, has to be multiple of 4 bytes
+        EP03_fifo_depth    = 1024, # Stream PC->FPGA FIFO depth (FT_data_width words).
+        EP03_max_burst     = 1024, # Max words one FT601 read can deliver (host stream pipe size / 4).
+        EP83_fifo_depth    = 1024, # Stream FPGA->PC FIFO depth (EP83_wwidth words).
         m_clk_domain       = "lms_tx",
         s_clk_domain       = "lms_rx"
         ):
@@ -80,6 +84,7 @@ class FT601(LiteXModule):
         self._fifo_status  = CSRStatus(description="FIFO Status Register.", fields=[
             CSRField("is_rdempty", size=1, offset=0, description="Read FIFO is empty."),
             CSRField("is_wrfull",  size=1, offset=1, description="Write FIFO is full."),
+            CSRField("ep03_overflow", size=1, offset=2, description="Stream PC->FPGA (EP03) FIFO overflowed since the stream was enabled (sticky; data was lost)."),
         ])
 
         # FIFO Control.
@@ -152,7 +157,7 @@ class FT601(LiteXModule):
         )
 
         self.EP03_sink   = stream.Endpoint([("data", FT_data_width)])
-        self.EP03_fifo   = ResetInserter()(ClockDomainsRenamer("ft601")(stream.SyncFIFO([("data", FT_data_width)], 1024, True)))
+        self.EP03_fifo   = ResetInserter()(ClockDomainsRenamer("ft601")(stream.SyncFIFO([("data", FT_data_width)], EP03_fifo_depth, True)))
         self.EP03_conv   = ResetInserter()(ClockDomainsRenamer("ft601")(stream.Converter(FT_data_width, EP03_rwidth)))
         self.EP03_cdc    = stream.ClockDomainCrossing([("data", EP03_rwidth)],
             cd_from         = "ft601",
@@ -199,7 +204,7 @@ class FT601(LiteXModule):
             with_common_rst = True,
             depth           = 16,
         )
-        self.EP83_fifo = ResetInserter()(ClockDomainsRenamer("ft601")(stream.SyncFIFO([("data", EP83_wwidth)], 1024, True)))
+        self.EP83_fifo = ResetInserter()(ClockDomainsRenamer("ft601")(stream.SyncFIFO([("data", EP83_wwidth)], EP83_fifo_depth, True)))
         self.EP83_conv = ResetInserter()(ClockDomainsRenamer("ft601")(stream.Converter(EP83_wwidth, FT_data_width)))
         self.EP83_pipeline  = stream.Pipeline(
             self.EP83_fifo,
@@ -366,12 +371,41 @@ class FT601(LiteXModule):
             ).Else(
                 sync_reg0.eq(Cat(1, sync_reg0[0]))
             ),
-            If((~self.source.valid == 0b0) | (self.EP03_fifo.level > 0),
-                EP03_rdy.eq(0),
-            ).Else(
-                EP03_rdy.eq(1),
+        ]
+
+        # EP03 read gating. The FIFO has no flow control towards the FT601 (EP03_sink.ready is
+        # ignored), so a read may only start when one full FT601 burst fits.
+        # - Legacy (depth == max burst): wait until the FIFO and the output are completely empty,
+        #   so the next USB read cannot overlap the drain of the previous one.
+        # - Free-space gating (depth > max burst): start the next read as soon as a full burst
+        #   fits; the drain into the TX path overlaps the USB read. The margin covers the
+        #   registered level/rdy pipeline and the in-flight FT601 read data latency.
+        assert EP03_fifo_depth >= EP03_max_burst
+        if EP03_fifo_depth > EP03_max_burst:
+            EP03_rdy_margin = 16
+            assert EP03_fifo_depth >= EP03_max_burst + EP03_rdy_margin
+            self.sync.ft601 += EP03_rdy.eq(
+                self.EP03_fifo.level <= (EP03_fifo_depth - EP03_max_burst - EP03_rdy_margin))
+        else:
+            self.sync.ft601 += [
+                If((~self.source.valid == 0b0) | (self.EP03_fifo.level > 0),
+                    EP03_rdy.eq(0),
+                ).Else(
+                    EP03_rdy.eq(1),
+                )
+            ]
+
+        # EP03 overflow detector: the FT601 read burst is not flow controlled, so a write into a
+        # full FIFO loses data. Sticky until the stream is restarted.
+        ep03_overflow = Signal()
+        self.sync.ft601 += [
+            If(~sync_reg0[1],
+                ep03_overflow.eq(0),
+            ).Elif(self.EP03_sink.valid & ~self.EP03_sink.ready,
+                ep03_overflow.eq(1),
             )
         ]
+        self.specials += MultiReg(ep03_overflow, self._fifo_status.fields.ep03_overflow)
 
         self.comb += self.EP83_conv.source.ready.eq(self.EP83_fifo_status.busy_in)
 
