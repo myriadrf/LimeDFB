@@ -1,12 +1,12 @@
 -- ----------------------------------------------------------------------------
 -- FILE:          host_tcd_rx_buffer.vhd
--- DESCRIPTION:   Four-channel HostTCD acquisition buffer and IQ formatter
+-- DESCRIPTION:   HostTCD acquisition buffer and IQ formatter
 -- SPDX-License-Identifier: Apache-2.0
 -- ----------------------------------------------------------------------------
 
 -- ----------------------------------------------------------------------------
 -- NOTES:
--- Four acquisition banks, eight 32-bit RAM lanes per bank.
+-- Configurable acquisition banks, eight 32-bit RAM lanes per bank.
 -- RAM contents are not reset. External ownership FIFOs protect CDC access.
 -- Write and read resets are synchronous and active high.
 -- RAM writes are pipelined by one acquisition clock. The external ownership
@@ -23,10 +23,11 @@ use ieee.numeric_std.all;
 -- ----------------------------------------------------------------------------
 entity host_tcd_rx_buffer is
     generic (
-        -- Slots are shared sample intervals across all four channel banks.
+        -- Slots are shared sample intervals across all configured channel banks.
         -- Each slot holds SLOT_SAMPLES complex IQ16 samples per channel.
         SLOT_SAMPLES : positive := 1024;
-        SLOT_COUNT   : positive := 4
+        SLOT_COUNT   : positive := 4;
+        CHANNEL_COUNT : positive range 1 to 4 := 4
     );
     port (
         -- Acquisition clock domain
@@ -66,7 +67,7 @@ end entity host_tcd_rx_buffer;
 architecture rtl of host_tcd_rx_buffer is
     constant ROWS : positive := SLOT_SAMPLES / 8;
 
-    type bank_data_t is array (0 to 3) of std_logic_vector(255 downto 0);
+    type bank_data_t is array (0 to CHANNEL_COUNT - 1) of std_logic_vector(255 downto 0);
 
     signal bank_data    : bank_data_t;
     signal tick         : unsigned(63 downto 0) := (others => '0');
@@ -184,7 +185,7 @@ begin
     -- ----------------------------------------------------------------------------
     -- Channel RAM banks
     -- ----------------------------------------------------------------------------
-    banks_gen : for ch in 0 to 3 generate
+    banks_gen : for ch in 0 to CHANNEL_COUNT - 1 generate
         lanes_gen : for lane in 0 to 7 generate
             type ram_t is array (0 to SLOT_COUNT * ROWS - 1) of std_logic_vector(31 downto 0);
             signal ram : ram_t;

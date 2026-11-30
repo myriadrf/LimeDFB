@@ -20,9 +20,10 @@ class HostTCDRX(LiteXModule):
                  s_clk_domain="afe", m_clk_domain="sys", sink_width=128,
                  source_width=256, slot_samples=1024, slot_count=4,
                  completion_depth=256, command_depth=256, instantiate_rtl=True,
+                 completion_buffered=True,
                  **unused):
-        if sink_width != 128 or source_width != 256:
-            raise ValueError("HostTCD RX requires four IQ16 channels and a 256-bit DMA")
+        if sink_width not in (64, 128) or source_width not in (64, 128, 256):
+            raise ValueError("HostTCD RX requires two or four IQ16 channels and 64/128/256-bit DMA")
         if slot_samples < 32 or slot_samples & (slot_samples - 1):
             raise ValueError("slot_samples must be a power of two, at least 32")
         if slot_count < 2 or slot_count & (slot_count - 1):
@@ -31,10 +32,22 @@ class HostTCDRX(LiteXModule):
             raise ValueError("completion_depth must be at least two")
         if m_clk_domain != "sys":
             raise ValueError("HostTCD CSR/control domain must be sys")
-        self.sink = AXIStreamInterface(128, clock_domain=s_clk_domain)
-        self.source = AXIStreamInterface(256, clock_domain=m_clk_domain)
+        self.sink = AXIStreamInterface(sink_width, clock_domain=s_clk_domain)
+        self.source = AXIStreamInterface(source_width, clock_domain=m_clk_domain)
         self.smpl_nr_cnt = Signal(64)
         self.smpl_nr_cnt_out = Signal(64)
+        # Preserve the common frame layout; instantiate RAM only for input channels.
+        self.frame_data = frame_data = Signal(128)
+        self.comb += frame_data.eq(self.sink.data)
+        # PPS drives board stream triggers, independently of completion ticks.
+        self.pps = Signal()
+        self.pps_rising = Signal()
+        pps_sync = Signal()
+        pps_last = Signal()
+        self.specials += MultiReg(self.pps, pps_sync, odomain=s_clk_domain)
+        sync_pps = getattr(self.sync, s_clk_domain)
+        sync_pps += pps_last.eq(pps_sync)
+        self.comb += self.pps_rising.eq(pps_sync & ~pps_last)
         self.smpl_cnt_en = Signal()
         self.tx_pct_loss_flg = Signal()
         self.pct_hdr_cap = Signal()
@@ -129,9 +142,10 @@ class HostTCDRX(LiteXModule):
         if instantiate_rtl:
             rtl = Instance("host_tcd_rx_buffer",
                 p_SLOT_SAMPLES=slot_samples, p_SLOT_COUNT=slot_count,
+                p_CHANNEL_COUNT=sink_width // 32,
                 i_wr_clk=ClockSignal(s_clk_domain), i_wr_reset=ResetSignal(s_clk_domain),
                 i_wr_flush=flush_acq, i_capture_enable=capture_acq,
-                i_frame_valid=self.sink.valid, i_frame_data=self.sink.data,
+                i_frame_valid=self.sink.valid, i_frame_data=frame_data,
                 o_sample_tick=self.smpl_nr_cnt, o_dropped_frames=drops,
                 o_slot_valid=ready_slots.sink.valid, i_slot_ready=ready_slots.sink.ready,
                 o_slot_index=ready_slots.sink.slot, o_slot_tick=ready_slots.sink.tick,
@@ -162,11 +176,15 @@ class HostTCDRX(LiteXModule):
         self.parent_records = parent_records = ResetInserter()(stream.SyncFIFO([
             ("record", 768)], 2, buffered=True))
         self.completions = completions = ResetInserter()(stream.SyncFIFO([
-            ("record", 768)], completion_depth, buffered=True))
+            ("record", 768)], completion_depth, buffered=completion_buffered))
         self.output_fifo = output = ResetInserter()(stream.SyncFIFO([("data", 256)], 16, buffered=True))
+        # Serialize formatter words for narrower PCIe interfaces.
+        self.output_converter = converter = ResetInserter()(stream.Converter(256, source_width))
+        self.comb += [converter.reset.eq(soft_reset), output.source.connect(converter.sink),
+            converter.source.connect(self.source, omit={"keep"})]
         self.comb += [associations.reset.eq(soft_reset), parent_records.reset.eq(soft_reset), completions.reset.eq(soft_reset),
-            output.reset.eq(soft_reset), output.source.connect(self.source, omit={"keep"}),
-            self.source.keep.eq(0xffffffff), self.level.status.eq(completions.level),
+            output.reset.eq(soft_reset),
+            self.source.keep.eq((1 << (source_width // 8))-1), self.level.status.eq(completions.level),
             self.irq.eq(self.irq_enable.storage & (completions.source.valid | self.fatal))]
         credits = Signal(max=completion_depth+1)
         snapshot_valid = Signal()
@@ -221,7 +239,8 @@ class HostTCDRX(LiteXModule):
         channel_map = Array(self.active_map[2*i:2*i+2] for i in range(4))
         self.comb += [physical_channel.eq(channel_map[cmd.channel]),
             first_fragment.eq(cmd.channel_offset == cmd.block_offset),
-            valid_command.eq((cmd.channel_count >= 1) & (cmd.channel_count <= 4) &
+            valid_command.eq((cmd.channel_count >= 1) & (cmd.channel_count <= sink_width // 32) &
+                (physical_channel < sink_width // 32) &
                 (cmd.channel < cmd.channel_count) & (cmd.block_length == self.slot_bytes.status) &
                 (cmd.length != 0) & ((cmd.length & 31) == 0) &
                 (cmd.channel_offset >= cmd.block_offset) &

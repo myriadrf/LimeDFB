@@ -24,6 +24,7 @@ use std.env.all;
 entity tb_host_tcd_rx_buffer is
     generic (
         TEST_SLOT_SAMPLES : positive := 32;
+        TEST_CHANNEL_COUNT : positive range 2 to 4 := 4;
         STALL_OUTPUT       : boolean := true
     );
 end entity tb_host_tcd_rx_buffer;
@@ -272,9 +273,13 @@ begin
         assert unsigned(sample_tick) = 2 * SLOT_SAMPLES + 8 report "acquisition counter stopped on overflow" severity failure;
 
         -- Read IQ16 channels in a different order from acquisition.
-        read_channel(0, 2, 0, false);
+        if TEST_CHANNEL_COUNT > 2 then
+            read_channel(0, 2, 0, false);
+        end if;
         read_channel(0, 0, 0, false);
-        read_channel(0, 3, 0, false);
+        if TEST_CHANNEL_COUNT > 3 then
+            read_channel(0, 3, 0, false);
+        end if;
         read_channel(0, 1, 0, false);
 
         -- Release and reuse slot zero, retaining the acquisition gap indication.
@@ -290,7 +295,7 @@ begin
         descriptor(0, 2 * SLOT_SAMPLES + 8, '1');
 
         -- Read the retained and reused slots using packed IQ12 output.
-        read_channel(1, 3, SLOT_SAMPLES, true);
+        read_channel(1, TEST_CHANNEL_COUNT - 1, SLOT_SAMPLES, true);
         read_channel(0, 1, 2 * SLOT_SAMPLES + 8, true);
 
         -- Flush ownership/packing without resetting the TX acquisition timer.
