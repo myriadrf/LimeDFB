@@ -282,6 +282,10 @@ class TXPathTop(LiteXModule):
             instance = self.lime_txpct_fifo,
             files    = ["gateware/LimeDFB/lime_txpct_fifo/src/lime_txpct_fifo.vhd",
                         "gateware/LimeDFB/simple_dual_port_ram/src/simple_dual_port_ram.vhd"],
+            # Keep GHDL's hierarchical output: the yosys flatten/proc/write_verilog pass splits
+            # the payload RAM write enable into one enable per bit, and yosys then maps the RAM
+            # 1 bit wide on ECP5 (2048 x 128: 128 DP16KD instead of 15).
+            flatten_source = False,
         )
         # Removed Instance to avoid multiple definition
         self._fragment.specials.remove(self.lime_txpct_fifo)
