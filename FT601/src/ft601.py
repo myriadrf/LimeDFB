@@ -58,7 +58,8 @@ class FT601(LiteXModule):
         EP03_max_burst     = 1024, # Max words one FT601 read can deliver (host stream pipe size / 4).
         EP83_fifo_depth    = 1024, # Stream FPGA->PC FIFO depth (EP83_wwidth words).
         m_clk_domain       = "lms_tx",
-        s_clk_domain       = "lms_rx"
+        s_clk_domain       = "lms_rx",
+        ft_reset_n         = None, # FT601 RESET_N source. None: ~ResetSignal("ft601") (legacy).
         ):
 
         assert pads is not None
@@ -348,7 +349,13 @@ class FT601(LiteXModule):
             self.rd_active.eq(self.EP03_fifo_status.busy_out),
         ]
         if hasattr(pads, "RESETn"):
-            self.comb += pads.RESETn.eq(~ResetSignal("ft601"))
+            # The ft601 clock domain runs on FT_CLK, which the FT601 outputs. Driving RESET_N from
+            # that domain's reset can deadlock: while the FT601 is held in reset it may not output
+            # FT_CLK, so the reset synchroniser never releases (seen on the Mini V2 after a JTAG SRAM
+            # load). Boards can pass ft_reset_n from a free-running clock domain instead.
+            if ft_reset_n is None:
+                ft_reset_n = ~ResetSignal("ft601")
+            self.comb += pads.RESETn.eq(ft_reset_n)
         if hasattr(pads, "WAKEUPn"):
             self.comb += pads.WAKEUPn.eq(Constant(1, 1))
 
