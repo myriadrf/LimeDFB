@@ -53,32 +53,24 @@ begin
 
    int_rst_n <= RESET_N and AXIS_ARESET_N;
 
+   -- Mode and output offset follow CH_EN directly (CH_EN is static while streaming). There is
+   -- no start state: the first word after reset is output in the cycle it arrives, like any
+   -- word after a gap. A registered start state used to hold the first word of every stream
+   -- for one cycle, so a timestamped stream that recovered from an underrun played 1 sample
+   -- earlier relative to its timestamps than it did before the underrun.
+   state  <= MIMO_16BIT when CH_EN = "11" else
+             SISO_16BIT when (CH_EN = "01" or CH_EN = "10") else
+             WAIT_PACKET;
+   offset <= 32 when CH_EN = "01" else 0;
+
    FSM_PROC : process (AXIS_ACLK, int_rst_n)
    begin
 
       if (int_rst_n = '0') then
-         state <= WAIT_PACKET;
          data_counter <= 0;
       elsif rising_edge(AXIS_ACLK) then
 
          case state is
-
-            when WAIT_PACKET =>
-               data_counter <= 0;
-
-               if (S_AXIS_TVALID = '1') then
-                  if (CH_EN = "01") then
-                     offset <= 32;                                                                                                                  
-                  elsif (CH_EN = "10") then
-                     offset <= 0;                                                                                                                   
-                  end if;
-
-                  if (CH_EN = "11") then                                                                                                                                     
-                        state <= MIMO_16BIT;                                                                                                        
-                  elsif (CH_EN = "01" or CH_EN = "10") then                                                                                                                                                                                 
-                        state <= SISO_16BIT;                                                                                                        
-                  end if;
-               end if;
 
             -- Actions for MIMO_12BIT state
             when SISO_16BIT =>
@@ -104,7 +96,7 @@ begin
                      end if;
 
             when others =>
-               state <= WAIT_PACKET;                                                                                                                 -- Default case
+               data_counter <= 0;
 
          end case;
 
