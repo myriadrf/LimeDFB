@@ -35,7 +35,7 @@ class LMS7002CLKBase(LiteXModule):
         self.sel            = Signal() # 0 - fclk1 control, 1 - fclk2 control
         self.cflag          = Signal()
         self.direction      = Signal()
-        self.loadn          = Signal()
+        self.loadn          = Signal(reset=1)
         self.move           = Signal()
 
         self.rx_clk         = Signal()
@@ -81,16 +81,21 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
         self.inst1_delayf_loadn  = Signal()
         self.inst1_delayf_move   = Signal()
 
+        phcfg_start_sync = Signal()
+        phcfg_updn_sync  = Signal()
+        phcfg_mode_sync  = Signal()
+        cnt_ind_sync     = Signal(len(self.CLK_CTRL.CNT_IND.storage))
+
         self.delay_ctrl_top = Instance("delay_ctrl_top",
             # Clk/Reset.
             i_clk              = ClockSignal("lms_rx"),
             i_reset_n          = ~ResetSignal("lms_rx"),
 
             #
-            i_delay_en         = self.CLK_CTRL.PHCFG_START.storage,
+            i_delay_en         = phcfg_start_sync,
             i_delay_sel        = self.delay_ctrl_sel,
-            i_delay_dir        = self.CLK_CTRL.PHCFG_UPDN.storage,
-            i_delay_mode       = self.CLK_CTRL.PHCFG_MODE.storage,
+            i_delay_dir        = phcfg_updn_sync,
+            i_delay_mode       = phcfg_mode_sync,
             o_delay_done       = self.delay_ctrl_done,
             o_delay_error      = self.delay_ctrl_error,
 
@@ -105,25 +110,35 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
             o_delayf_direction = Open(),
         )
 
+        # Host sets CNT_IND = clockIndex + 2: TX (clockIndex=1) -> 0b0011 -> FCLK1 (0),
+        # RX (clockIndex=3) -> 0b0101 -> RX DIQ2 (3).
         self.comb += [
-            If(self.CLK_CTRL.CNT_IND.storage == 0b0011,
+            If(cnt_ind_sync == 0b0011,
                 self.delay_ctrl_sel.eq(0),
             ).Else(
                 self.delay_ctrl_sel.eq(3),
             ),
-            If(~self.delay_ctrl_sel == 0b00,
+            self.CLK_CTRL.PLLCFG_DONE.status.eq(1),
+            self.CLK_CTRL.PLLCFG_BUSY.status.eq(0),
+        ]
+
+        self.sync.lms_rx += [
+            If(self.delay_ctrl_sel == 0b00,
                 self.loadn.eq(self.inst1_delayf_loadn),
                 self.move.eq (self.inst1_delayf_move),
             ).Else(
                 self.loadn.eq(1),
                 self.move.eq (0),
             ),
-            self.CLK_CTRL.PLLCFG_DONE.status.eq(1),
-            self.CLK_CTRL.PLLCFG_BUSY.status.eq(0),
         ]
 
         self.specials += [
-            MultiReg(self.CLK_CTRL.Auto_PHcfg_smpls.storage, self.smpl_cmp_cnt,    odomain="lms_rx"),
+            # 3-stage sync on PHCFG_START so CNT_IND/UPDN/MODE settle in lms_rx first.
+            MultiReg(self.CLK_CTRL.PHCFG_START.storage, phcfg_start_sync, odomain="lms_rx", n=3),
+            MultiReg(self.CLK_CTRL.PHCFG_UPDN.storage,  phcfg_updn_sync,  odomain="lms_rx"),
+            MultiReg(self.CLK_CTRL.PHCFG_MODE.storage,  phcfg_mode_sync,  odomain="lms_rx"),
+            MultiReg(self.CLK_CTRL.CNT_IND.storage,     cnt_ind_sync,     odomain="lms_rx"),
+            MultiReg(self.CLK_CTRL.Auto_PHcfg_smpls.storage, self.smpl_cmp_cnt, odomain="lms_rx"),
             MultiReg(self.delay_ctrl_done, self.CLK_CTRL.PHCFG_DONE.status, odomain="sys"),
             MultiReg(self.delay_ctrl_error, self.CLK_CTRL.PHCFG_ERR.status, odomain="sys"),
         ]
@@ -179,7 +194,7 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
 
         self.specials += [
             Instance("DELAYF",
-                p_DEL_VALUE = 1,
+                p_DEL_VALUE = 40,
                 p_DEL_MODE  = "USER_DEFINED",
                 i_A         = inst1_q,
                 i_LOADN     = inst3_loadn,

@@ -431,24 +431,26 @@ class LMS7002Top(LiteXModule):
         # The logic needs access to both clk control signals AND ddio, so it lives here
         if vendor == "lattice":
             self.comb += [
-            #     TX Delay control
-            self.lms7002_ddout.data_direction.eq(0),
-            If(self.lms7002_clk.delay_ctrl_sel == 0b01,
-                self.lms7002_ddout.data_loadn.eq(self.lms7002_clk.inst1_delayf_loadn),
-                self.lms7002_ddout.data_move.eq (self.lms7002_clk.inst1_delayf_move),
-            ).Else(
-                self.lms7002_ddout.data_loadn.eq(1),
-                self.lms7002_ddout.data_move.eq (0),
-            ),
-            #     RX Delay control
-            self.lms7002_ddin.data_direction.eq(Constant(0, 1)),
-            If(self.lms7002_clk.delay_ctrl_sel == 0b11,
-                self.lms7002_ddin.data_loadn.eq(self.lms7002_clk.inst1_delayf_loadn),
-                self.lms7002_ddin.data_move.eq (self.lms7002_clk.inst1_delayf_move),
-            ).Else(
-                self.lms7002_ddin.data_loadn.eq(1),
-                self.lms7002_ddin.data_move.eq (0),
-            ),
+                self.lms7002_ddout.data_direction.eq(0),
+                self.lms7002_ddin.data_direction.eq(Constant(0, 1)),
+            ]
+            self.sync.lms_rx += [
+                # TX Delay control
+                If(self.lms7002_clk.delay_ctrl_sel == 0b01,
+                    self.lms7002_ddout.data_loadn.eq(self.lms7002_clk.inst1_delayf_loadn),
+                    self.lms7002_ddout.data_move.eq (self.lms7002_clk.inst1_delayf_move),
+                ).Else(
+                    self.lms7002_ddout.data_loadn.eq(1),
+                    self.lms7002_ddout.data_move.eq (0),
+                ),
+                # RX Delay control
+                If(self.lms7002_clk.delay_ctrl_sel == 0b11,
+                    self.lms7002_ddin.data_loadn.eq(self.lms7002_clk.inst1_delayf_loadn),
+                    self.lms7002_ddin.data_move.eq (self.lms7002_clk.inst1_delayf_move),
+                ).Else(
+                    self.lms7002_ddin.data_loadn.eq(1),
+                    self.lms7002_ddin.data_move.eq (0),
+                ),
             ]
 
         self.comb += [

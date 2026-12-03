@@ -16,7 +16,7 @@ from litex.build.io import DDRInput
 class LMS7002DDIN(LiteXModule):
     def __init__(self, platform, vendor, iq_width=12, pads=None, invert_input_clock=False):
         # Delay control
-        self.data_loadn     = Signal()
+        self.data_loadn     = Signal(reset=1)
         self.data_move      = Signal()
         self.data_direction = Signal()
         self.data_cflag     = Signal()
