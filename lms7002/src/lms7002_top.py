@@ -135,9 +135,15 @@ class LMS7002Top(LiteXModule):
 
         self.tx_tst_ptrn_h  = tx_tst_ptrn_h       = Signal(diq_width + 1)
         self.tx_tst_ptrn_l  = tx_tst_ptrn_l       = Signal(diq_width + 1)
+        tx_diq_out_h        = Signal(diq_width + 1)
+        tx_diq_out_l        = Signal(diq_width + 1)
         self.tx_mux_sel     = tx_mux_sel          = Signal()
         self.tx_tst_data_en = tx_tst_data_en      = Signal()
         self.txant_en       = txant_en = Signal()
+
+        local_lpbk_cfg      = getattr(fpgacfg_manager, "local_lpbk_en", Constant(0, 1))
+        local_lpbk_en_tx    = Signal()
+        local_lpbk_en_rx    = Signal()
 
         self.smpl_cmp_en    = smpl_cmp_en         = Signal()
         self.smpl_cmp_done  = smpl_cmp_done       = Signal()
@@ -267,6 +273,7 @@ class LMS7002Top(LiteXModule):
             MultiReg(fpgacfg_manager.ddr_en,          tx_ddr_en,       odomain="lms_tx"),
             MultiReg(fpgacfg_manager.mimo_int_en,     tx_mimo_en,      odomain="lms_tx"),
             MultiReg(fpgacfg_manager.ch_en,           tx_ch_en,        odomain="lms_tx"),
+            MultiReg(local_lpbk_cfg,                  local_lpbk_en_tx, odomain="lms_tx"),
         ]
 
         # RX path (DIQ2). --------------------------------------------------------------------------
@@ -398,6 +405,7 @@ class LMS7002Top(LiteXModule):
             MultiReg(fpgacfg_manager.ddr_en,          rx_ddr_en,       odomain="lms_rx"),
             MultiReg(fpgacfg_manager.mimo_int_en,     rx_mimo_en,      odomain="lms_rx"),
             MultiReg(fpgacfg_manager.ch_en,           rx_ch_en,        odomain="lms_rx"),
+            MultiReg(local_lpbk_cfg,                  local_lpbk_en_rx, odomain="lms_rx"),
         ]
 
         # Delay control module.
@@ -453,9 +461,53 @@ class LMS7002Top(LiteXModule):
                 ),
             ]
 
+        # Pre-IO TX-to-RX local loopback CDC FIFO (lms_tx -> lms_rx).
+        # -----------------------------------------------------------
+        self.lpbk_cdc = stream.AsyncFIFO([("h", diq_width + 1), ("l", diq_width + 1)], depth=8, buffered=False)
+        self.lpbk_cdc = ClockDomainsRenamer({"write": "lms_tx", "read": "lms_rx"})(self.lpbk_cdc)
+
         self.comb += [
-            self.rx_diq2_h_mux.eq(self.lms7002_ddin.rx_diq2_h),
-            self.rx_diq2_l_mux.eq(self.lms7002_ddin.rx_diq2_l),
+            self.lpbk_cdc.sink.h.eq(tx_diq_out_h),
+            self.lpbk_cdc.sink.l.eq(tx_diq_out_l),
+            self.lpbk_cdc.sink.valid.eq(local_lpbk_en_tx & (tx_reset_n | tx_ptrn_en | tx_tst_data_en)),
+        ]
+
+        lpbk_rd_started  = Signal()
+        lpbk_prefill_cnt = Signal(2)
+        self.sync.lms_rx += [
+            If(~(local_lpbk_en_rx & self.rx_reset_n),
+                lpbk_rd_started.eq(0),
+                lpbk_prefill_cnt.eq(0),
+            ).Elif(~lpbk_rd_started,
+                If(self.lpbk_cdc.source.valid,
+                    If(lpbk_prefill_cnt == 2,
+                        lpbk_rd_started.eq(1),
+                    ).Else(
+                        lpbk_prefill_cnt.eq(lpbk_prefill_cnt + 1),
+                    )
+                )
+            ).Elif(~self.lpbk_cdc.source.valid,
+                lpbk_rd_started.eq(0),
+                lpbk_prefill_cnt.eq(0),
+            )
+        ]
+
+        self.comb += [
+            self.lpbk_cdc.source.ready.eq(~(local_lpbk_en_rx & self.rx_reset_n) | lpbk_rd_started),
+            If(local_lpbk_en_rx,
+                If(lpbk_rd_started & self.lpbk_cdc.source.valid,
+                    # Mandatory H/L swap: LMS7002_TX puts I on DIQ_H and Q on DIQ_L,
+                    # whereas lms7002_rx expects I on diq_l and Q on diq_h.
+                    self.rx_diq2_h_mux.eq(self.lpbk_cdc.source.l),
+                    self.rx_diq2_l_mux.eq(self.lpbk_cdc.source.h),
+                ).Else(
+                    self.rx_diq2_h_mux.eq(0),
+                    self.rx_diq2_l_mux.eq(0),
+                )
+            ).Else(
+                self.rx_diq2_h_mux.eq(self.lms7002_ddin.rx_diq2_h),
+                self.rx_diq2_l_mux.eq(self.lms7002_ddin.rx_diq2_l),
+            )
         ]
 
         self.sync.lms_rx += [
@@ -473,11 +525,11 @@ class LMS7002Top(LiteXModule):
         if with_txiq_mux == False:
             self.comb += [
                 If(tx_ptrn_en,
-                    self.lms7002_ddout.tx_diq1_h.eq(tx_tst_ptrn_h),
-                    self.lms7002_ddout.tx_diq1_l.eq(tx_tst_ptrn_l),
+                    tx_diq_out_h.eq(tx_tst_ptrn_h),
+                    tx_diq_out_l.eq(tx_tst_ptrn_l),
                 ).Else(
-                    self.lms7002_ddout.tx_diq1_h.eq(tx_diq_h),
-                    self.lms7002_ddout.tx_diq1_l.eq(tx_diq_l),
+                    tx_diq_out_h.eq(tx_diq_h),
+                    tx_diq_out_l.eq(tx_diq_l),
                 )
             ]
         else:
@@ -516,9 +568,19 @@ class LMS7002Top(LiteXModule):
             ]
 
             self.comb += [
-                    self.lms7002_ddout.tx_diq1_h.eq(mux2_reg_h),
-                    self.lms7002_ddout.tx_diq1_l.eq(mux2_reg_l)
+                tx_diq_out_h.eq(mux2_reg_h),
+                tx_diq_out_l.eq(mux2_reg_l),
             ]
+
+        self.comb += [
+            If(local_lpbk_en_tx,
+                self.lms7002_ddout.tx_diq1_h.eq(0),
+                self.lms7002_ddout.tx_diq1_l.eq(0),
+            ).Else(
+                self.lms7002_ddout.tx_diq1_h.eq(tx_diq_out_h),
+                self.lms7002_ddout.tx_diq1_l.eq(tx_diq_out_l),
+            )
+        ]
 
 
 
