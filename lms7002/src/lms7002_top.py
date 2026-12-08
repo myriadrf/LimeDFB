@@ -33,6 +33,10 @@ class LMS7002Top(LiteXModule):
     # Q = 0x000 and channel B frames Q = 0xFFF (rejects an A/B frame swap). False accepts
     # either marker (previous behaviour). Board targets may enable it before building.
     tx_alt_ab_strict     = False
+    # Pre-IO TX-to-RX local loopback (with_local_loopback=True) CDC FIFO depth. The prefill puts
+    # the true FIFO level at ~depth/2 so both gray-pointer synchronisers (~3 cycles each way,
+    # +-1 with the unknown lms_tx/lms_rx phase) keep several entries of margin.
+    local_lpbk_depth     = 16
 
     def __init__(self, platform, vendor, family, pads=None,
         fpgacfg_manager      = None,
@@ -53,6 +57,10 @@ class LMS7002Top(LiteXModule):
         # DDR boundaries (txiq_tst_ptrn g_ALT_PTRN=1); smpl_cmp then accepts either word
         # while the TX test pattern is enabled.
         tx_alt_test_ptrn    = False,
+        # Pre-IO TX-to-RX local loopback (fpgacfg local_lpbk_en): emulates the LMS7002M digital
+        # loopback inside the FPGA, bypassing the LMS7002M IO. False: not built (the RX DIQ2 input
+        # always comes from the pads and fpgacfg local_lpbk_avail stays 0).
+        with_local_loopback = False,
         ):
 
         assert pads            is not None
@@ -144,6 +152,10 @@ class LMS7002Top(LiteXModule):
         local_lpbk_cfg      = getattr(fpgacfg_manager, "local_lpbk_en", Constant(0, 1))
         local_lpbk_en_tx    = Signal()
         local_lpbk_en_rx    = Signal()
+        # Loopback status (sys domain), exported for fpgacfg when it provides the inputs.
+        self.local_lpbk_avail = Signal()
+        self.local_lpbk_ovf   = Signal()
+        self.local_lpbk_unf   = Signal()
 
         self.smpl_cmp_en    = smpl_cmp_en         = Signal()
         self.smpl_cmp_done  = smpl_cmp_done       = Signal()
@@ -273,8 +285,9 @@ class LMS7002Top(LiteXModule):
             MultiReg(fpgacfg_manager.ddr_en,          tx_ddr_en,       odomain="lms_tx"),
             MultiReg(fpgacfg_manager.mimo_int_en,     tx_mimo_en,      odomain="lms_tx"),
             MultiReg(fpgacfg_manager.ch_en,           tx_ch_en,        odomain="lms_tx"),
-            MultiReg(local_lpbk_cfg,                  local_lpbk_en_tx, odomain="lms_tx"),
         ]
+        if with_local_loopback:
+            self.specials += MultiReg(local_lpbk_cfg, local_lpbk_en_tx, odomain="lms_tx")
 
         # RX path (DIQ2). --------------------------------------------------------------------------
         self.lms7002_ddin = ClockDomainsRenamer("lms_rx")(LMS7002DDIN(platform, vendor, 12, pads, invert_input_clock))
@@ -405,8 +418,9 @@ class LMS7002Top(LiteXModule):
             MultiReg(fpgacfg_manager.ddr_en,          rx_ddr_en,       odomain="lms_rx"),
             MultiReg(fpgacfg_manager.mimo_int_en,     rx_mimo_en,      odomain="lms_rx"),
             MultiReg(fpgacfg_manager.ch_en,           rx_ch_en,        odomain="lms_rx"),
-            MultiReg(local_lpbk_cfg,                  local_lpbk_en_rx, odomain="lms_rx"),
         ]
+        if with_local_loopback:
+            self.specials += MultiReg(local_lpbk_cfg, local_lpbk_en_rx, odomain="lms_rx")
 
         # Delay control module.
         # ---------------------
@@ -461,54 +475,44 @@ class LMS7002Top(LiteXModule):
                 ),
             ]
 
-        # Pre-IO TX-to-RX local loopback CDC FIFO (lms_tx -> lms_rx).
-        # -----------------------------------------------------------
-        self.lpbk_cdc = stream.AsyncFIFO([("h", diq_width + 1), ("l", diq_width + 1)], depth=8, buffered=False)
-        self.lpbk_cdc = ClockDomainsRenamer({"write": "lms_tx", "read": "lms_rx"})(self.lpbk_cdc)
-
-        self.comb += [
-            self.lpbk_cdc.sink.h.eq(tx_diq_out_h),
-            self.lpbk_cdc.sink.l.eq(tx_diq_out_l),
-            self.lpbk_cdc.sink.valid.eq(local_lpbk_en_tx & (tx_reset_n | tx_ptrn_en | tx_tst_data_en)),
-        ]
-
-        lpbk_rd_started  = Signal()
-        lpbk_prefill_cnt = Signal(2)
-        self.sync.lms_rx += [
-            If(~(local_lpbk_en_rx & self.rx_reset_n),
-                lpbk_rd_started.eq(0),
-                lpbk_prefill_cnt.eq(0),
-            ).Elif(~lpbk_rd_started,
-                If(self.lpbk_cdc.source.valid,
-                    If(lpbk_prefill_cnt == 2,
-                        lpbk_rd_started.eq(1),
-                    ).Else(
-                        lpbk_prefill_cnt.eq(lpbk_prefill_cnt + 1),
-                    )
-                )
-            ).Elif(~self.lpbk_cdc.source.valid,
-                lpbk_rd_started.eq(0),
-                lpbk_prefill_cnt.eq(0),
+        # Pre-IO TX-to-RX local loopback (lms_tx -> lms_rx), see LMS7002LocalLoopback.
+        # ---------------------------------------------------------------------------
+        if with_local_loopback:
+            # Gray counters elaborate as limetop_lms7002_top_lpbk_graycounter* (board SDCs).
+            self.lpbk = local_lpbk = LMS7002LocalLoopback(
+                width = diq_width + 1,
+                depth = LMS7002Top.local_lpbk_depth,
             )
-        ]
-
-        self.comb += [
-            self.lpbk_cdc.source.ready.eq(~(local_lpbk_en_rx & self.rx_reset_n) | lpbk_rd_started),
-            If(local_lpbk_en_rx,
-                If(lpbk_rd_started & self.lpbk_cdc.source.valid,
-                    # Mandatory H/L swap: LMS7002_TX puts I on DIQ_H and Q on DIQ_L,
-                    # whereas lms7002_rx expects I on diq_l and Q on diq_h.
-                    self.rx_diq2_h_mux.eq(self.lpbk_cdc.source.l),
-                    self.rx_diq2_l_mux.eq(self.lpbk_cdc.source.h),
+            self.comb += [
+                local_lpbk.tx_en.eq(local_lpbk_en_tx),
+                local_lpbk.tx_h.eq(tx_diq_out_h),
+                local_lpbk.tx_l.eq(tx_diq_out_l),
+                local_lpbk.rx_en.eq(local_lpbk_en_rx),
+                local_lpbk.rx_active.eq(local_lpbk_en_rx & self.rx_reset_n),
+                self.local_lpbk_avail.eq(1),
+                If(local_lpbk_en_rx,
+                    self.rx_diq2_h_mux.eq(local_lpbk.rx_h),
+                    self.rx_diq2_l_mux.eq(local_lpbk.rx_l),
                 ).Else(
-                    self.rx_diq2_h_mux.eq(0),
-                    self.rx_diq2_l_mux.eq(0),
+                    self.rx_diq2_h_mux.eq(self.lms7002_ddin.rx_diq2_h),
+                    self.rx_diq2_l_mux.eq(self.lms7002_ddin.rx_diq2_l),
                 )
-            ).Else(
+            ]
+            self.specials += [
+                MultiReg(local_lpbk.ovf, self.local_lpbk_ovf, odomain="sys"),
+                MultiReg(local_lpbk.unf, self.local_lpbk_unf, odomain="sys"),
+            ]
+        else:
+            self.comb += [
                 self.rx_diq2_h_mux.eq(self.lms7002_ddin.rx_diq2_h),
                 self.rx_diq2_l_mux.eq(self.lms7002_ddin.rx_diq2_l),
-            )
-        ]
+            ]
+
+        # Status export to fpgacfg (optional inputs).
+        for name in ["avail", "ovf", "unf"]:
+            target = getattr(fpgacfg_manager, f"local_lpbk_{name}", None)
+            if target is not None:
+                self.comb += target.eq(getattr(self, f"local_lpbk_{name}"))
 
         self.sync.lms_rx += [
             # Sample counter.
@@ -688,3 +692,89 @@ class LMS7002Top(LiteXModule):
         )
         # Removed Instance to avoid multiple definition
         self._fragment.specials.remove(self.lms7002_rx)
+
+# LMS7002 Local Loopback ---------------------------------------------------------------------------
+
+class LMS7002LocalLoopback(LiteXModule):
+    """Pre-IO TX-to-RX DIQ loopback emulating the LMS7002M digital loopback (lms_tx -> lms_rx).
+
+    The LMS7002M has no flow control: TX DIQ is written every lms_tx cycle and, once started, RX
+    DIQ is read every lms_rx cycle, whatever the FIFO flags say. lms_tx and lms_rx run at the same
+    frequency with an unknown phase, so the reader starts once per rx_active rising edge after a
+    prefill that puts the FIFO level at ~depth/2 (each gray-pointer synchroniser lags ~3 cycles,
+    +-1 with the phase); the level, and so the loopback latency, then stays constant.
+    Overflow/underflow never stall or resynchronise the data: they only set sticky flags, cleared
+    on the next tx_en/rx_en rising edge.
+
+    lms_tx: tx_en, tx_h, tx_l (in), ovf (out, sticky).
+    lms_rx: rx_en, rx_active (in), rx_h, rx_l, started (out), unf (out, sticky).
+    rx_h/rx_l carry the mandatory H/L swap (LMS7002_TX puts I on DIQ_H and Q on DIQ_L, whereas
+    lms7002_rx expects I on diq_l and Q on diq_h) and are 0 until the prefill is done.
+    """
+    def __init__(self, width=13, depth=16):
+        self.tx_en     = Signal()
+        self.tx_h      = Signal(width)
+        self.tx_l      = Signal(width)
+        self.ovf       = Signal()
+        self.rx_en     = Signal()
+        self.rx_active = Signal()
+        self.rx_h      = Signal(width)
+        self.rx_l      = Signal(width)
+        self.started   = Signal()
+        self.unf       = Signal()
+
+        # # #
+
+        # Valid cycles to wait in the reader's (~3-cycle late) view of the write pointer.
+        prefill = max(1, depth // 2 - 3)
+
+        self.cdc = cdc = ClockDomainsRenamer({"write": "lms_tx", "read": "lms_rx"})(
+            stream.AsyncFIFO([("h", width), ("l", width)], depth=depth, buffered=False))
+
+        prefill_cnt = Signal(max=prefill + 1)
+        started_tx  = Signal()
+        tx_en_d     = Signal()
+        rx_en_d     = Signal()
+
+        self.comb += [
+            # Write side: one entry per lms_tx cycle while enabled; sink.ready is not used.
+            cdc.sink.h.eq(self.tx_h),
+            cdc.sink.l.eq(self.tx_l),
+            cdc.sink.valid.eq(self.tx_en),
+            # Read side: drain while inactive, hold during the prefill, then read every cycle.
+            cdc.source.ready.eq(~self.rx_active | self.started),
+            # source.valid is ignored once started (no flow control, as on the LMS7002M).
+            If(self.started,
+                self.rx_h.eq(cdc.source.l),
+                self.rx_l.eq(cdc.source.h),
+            ),
+        ]
+
+        self.sync.lms_rx += [
+            If(~self.rx_active,
+                self.started.eq(0),
+                prefill_cnt.eq(0),
+            ).Elif(~self.started & cdc.source.valid,
+                If(prefill_cnt == (prefill - 1),
+                    self.started.eq(1),
+                ).Else(
+                    prefill_cnt.eq(prefill_cnt + 1),
+                )
+            ),
+            rx_en_d.eq(self.rx_en),
+            If(self.rx_en & ~rx_en_d,
+                self.unf.eq(0),
+            ).Elif(self.started & ~cdc.source.valid,
+                self.unf.eq(1),
+            ),
+        ]
+
+        self.specials += MultiReg(self.started, started_tx, odomain="lms_tx")
+        self.sync.lms_tx += [
+            tx_en_d.eq(self.tx_en),
+            If(self.tx_en & ~tx_en_d,
+                self.ovf.eq(0),
+            ).Elif(started_tx & cdc.sink.valid & ~cdc.sink.ready,
+                self.ovf.eq(1),
+            ),
+        ]

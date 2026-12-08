@@ -173,3 +173,22 @@ LimeLight digital modes implemented: - TRXIQ PULSE - MIMO DDR - SISO DDR - SISO 
 - inst4_0_smpl_cmp: work.smpl_cmp
 - inst4_1_lms7002_rx: work.lms7002_rx
 - inst5_cdc_rx_fifo: work.fifo_axis_wrap
+
+## Optional pre-IO local loopback (LiteX `LMS7002Top`)
+
+`LMS7002Top(with_local_loopback=True)` builds `LMS7002LocalLoopback`, a TX-to-RX DIQ loopback that
+emulates the LMS7002M digital loopback inside the FPGA, bypassing the LMS7002M IO. It is off by
+default (`with_local_loopback=False`); the board target decides whether it is built.
+
+- Enabled at run time by `fpgacfg_manager.local_lpbk_en`. While enabled, DIQ1 to the LMS7002M is
+  driven with zeros and the RX DIQ2 input comes from the loopback instead of the pads.
+- No flow control, as on the LMS7002M: one DIQ word is written every `lms_tx` cycle and, once
+  started, one word is read every `lms_rx` cycle. The CDC FIFO (`local_lpbk_depth`, default 16) is
+  prefilled once per RX stream start to ~depth/2, so both gray-pointer synchronisers keep several
+  entries of margin whatever the `lms_tx`/`lms_rx` phase is; the loopback latency then stays
+  constant. RX DIQ is 0 until the prefill is done.
+- FIFO overflow (TX word lost) and underflow (stale RX word) never stall or resynchronise the data.
+  They set sticky flags, cleared when the loopback is enabled again.
+- Status outputs (`sys` domain): `local_lpbk_avail` (1 when built), `local_lpbk_ovf`,
+  `local_lpbk_unf`. They drive the `fpgacfg_manager` signals of the same names when that module
+  provides them.
