@@ -204,6 +204,27 @@ class TXPathTop(LiteXModule):
         )
         self.smpl_nr_fifo     = smpl_nr_fifo
 
+        # smpl_nr_fifo read prefill: the counter is written every rx_clk cycle and read every
+        # m_clk cycle. When both clocks have the same frequency, reading every entry as soon as
+        # it is visible keeps the FIFO at the edge of empty: a write pointer update that the
+        # gray-code synchronizer captures one m_clk cycle late leaves one cycle without a read,
+        # rx_sample_nr_sync repeats a value and its latency steps up by one for the rest of the
+        # stream. A packet released at that moment (exact timestamp match) is one cycle late,
+        # which inserts one zero sample at the packet boundary. Starting to read only once two
+        # entries are visible keeps one entry of slack, so a late capture does not stall the
+        # counter. Price: rx_sample_nr_sync, and so the TX output, is one sample later.
+        smpl_nr_prefilled     = Signal()
+        self.smpl_nr_prefilled = smpl_nr_prefilled
+        sync_snf = getattr(self.sync, m_clk_domain)
+        sync_snf += [
+            If(~m_reset_n | ~ext_reset_n_m,
+                smpl_nr_prefilled.eq(0)
+            ).Elif(smpl_nr_fifo.source.valid,
+                # One cycle without a read after the first visible entry: two entries visible.
+                smpl_nr_prefilled.eq(1)
+            )
+        ]
+
         self.p2d_wr_sink_ready = p2d_wr_sink_ready = Signal()
 
         self.comb += [
@@ -213,7 +234,8 @@ class TXPathTop(LiteXModule):
             smpl_nr_fifo.sink.data.eq(   self.rx_sample_nr),
             smpl_nr_fifo.sink.valid.eq(  smpl_nr_fifo.sink.ready),
             rx_sample_nr_sync.eq(        smpl_nr_fifo.source.data),
-            smpl_nr_fifo.source.ready.eq(smpl_nr_fifo.source.valid | ~m_reset_n),
+            # Drain while in reset; prefill re-arms when the reset is released.
+            smpl_nr_fifo.source.ready.eq((smpl_nr_fifo.source.valid & smpl_nr_prefilled) | ~m_reset_n | ~ext_reset_n_m),
 
             # input_buff
             input_buff.sink.data.eq(     self.sink.data),
