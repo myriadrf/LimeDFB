@@ -135,12 +135,31 @@ Transfers the 64-bit external sample counter from ``rx_clk_domain`` to
 ``m_clk_domain`` using a small asynchronous FIFO (LiteX
 ``ClockDomainCrossing``), allowing the reader to align packets by timestamp.
 
-The write side samples the counter whenever the FIFO is ready, while the read
-side remains ready to expose the latest value with minimal latency.
+The write side samples the counter every ``rx_clk_domain`` cycle whenever the
+FIFO is ready. The read side starts reading once two entries are visible
+(prefill) and then reads one entry per ``m_clk_domain`` cycle whenever the FIFO
+is not empty.
+
+The prefill keeps one entry of slack. When ``rx_clk_domain`` and
+``m_clk_domain`` run at the same frequency, reading every entry as soon as it
+becomes visible keeps the FIFO at the edge of empty. A write pointer update that
+the gray-code synchronizer captures one ``m_clk_domain`` cycle late then leaves
+one cycle without a read: ``rx_sample_nr_sync`` repeats a value and its latency
+increases by one cycle for the rest of the stream. A packet released at that
+moment is one cycle late, which inserts one zero sample at the packet boundary
+and shifts the rest of the burst by one sample. With the prefill, a late capture
+leaves one entry readable and the counter keeps advancing every cycle. The
+prefill adds one ``rx_clk_domain`` cycle of latency to ``rx_sample_nr_sync``, so
+timestamped TX samples are output one cycle later than without it.
 
 The synchronized value, ``rx_sample_nr_sync``, is compared with the sample
 number stored in ``pct_header`` from the ``lime_txpct_fifo`` module. Based on
 this comparison, ``pct_rd`` or ``pct_clr`` is triggered.
+
+The testbench in ``tx_path_top/sim`` (``tx_path_top_sim.py``, Verilator and
+GHDL) simulates the RTL of this module. It checks timestamp alignment, packet
+boundaries with a late synchronizer capture in ``smpl_nr_fifo``, gaps and late
+packets for SISO and MIMO, 12-bit and 16-bit streams.
 
 Interfaces and control
 ----------------------
