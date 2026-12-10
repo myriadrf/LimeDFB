@@ -74,6 +74,7 @@ entity pll_top is
       txpll_smpl_cmp_error : in  std_logic;
       txpll_smpl_cmp_cnt   : out std_logic_vector(15 downto 0);
       txpll_ps_dbg         : out std_logic_vector(31 downto 0);
+      txpll_ps_rb          : out std_logic_vector(79 downto 0); -- phase readback, see pll_phase_track
       -- RX pll ports
       rxpll_inclk          : in  std_logic;
       rxpll_reconfig_clk   : in  std_logic;
@@ -89,6 +90,7 @@ entity pll_top is
       rxpll_smpl_cmp_error : in  std_logic;
       rxpll_smpl_cmp_cnt   : out std_logic_vector(15 downto 0);
       rxpll_ps_dbg         : out std_logic_vector(31 downto 0);
+      rxpll_ps_rb          : out std_logic_vector(79 downto 0); -- phase readback, see pll_phase_track
       -- pllcfg ports
       -- to pllcfg
       -- Status Inputs
@@ -242,6 +244,7 @@ tx_pll_top_inst0 : entity work.tx_pll_top
    smpl_cmp_done     => txpll_smpl_cmp_done,
    smpl_cmp_error    => txpll_smpl_cmp_error,
    dynps_dbg         => txpll_ps_dbg,
+   dynps_rb          => txpll_ps_rb,
    --Overall configuration PLL status
    busy              => inst0_busy   
    );
@@ -305,6 +308,7 @@ rx_pll_top_inst0 : entity work.rx_pll_top
    smpl_cmp_done     => rxpll_smpl_cmp_done,
    smpl_cmp_error    => rxpll_smpl_cmp_error,
    dynps_dbg         => rxpll_ps_dbg,
+   dynps_rb          => rxpll_ps_rb,
    --Overall configuration PLL status
    busy              => inst1_busy   
    );

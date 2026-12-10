@@ -47,6 +47,10 @@ class CycloneIVPLLTop(LiteXModule):
         # last auto phase search result per PLL (pll_ps_fsm ps_dbg layout)
         self.txpll_ps_dbg   = Signal(32)
         self.rxpll_ps_dbg   = Signal(32)
+        # C1 phase readback per PLL (pll_phase_track, scanclk domain):
+        # [79:64] status, [63:48] phase, [47:32] period, [31:16] window min, [15:0] window max
+        self.txpll_ps_rb    = Signal(80)
+        self.rxpll_ps_rb    = Signal(80)
 
         # # #
 
@@ -128,6 +132,8 @@ class CycloneIVPLLTop(LiteXModule):
           o_rxpll_smpl_cmp_cnt   = self.smpl_cmp_cnt,
           o_txpll_ps_dbg         = self.txpll_ps_dbg,
           o_rxpll_ps_dbg         = self.rxpll_ps_dbg,
+          o_txpll_ps_rb          = self.txpll_ps_rb,
+          o_rxpll_ps_rb          = self.rxpll_ps_rb,
           # from to_pllcfg
           o_pllcfg_busy          = self.pllcfg_busy,
           o_pllcfg_done          = self.pllcfg_done,
@@ -191,6 +197,7 @@ class CycloneIVPLLTop(LiteXModule):
             "gateware/LimeDFB/CycloneIV/CycloneIV_PLL_TOP/src/pll_ps_fsm.vhd",
             "gateware/LimeDFB/CycloneIV/CycloneIV_PLL_TOP/src/pll_ps_top.vhd",
             "gateware/LimeDFB/CycloneIV/CycloneIV_PLL_TOP/src/pll_ps.vhd",
+            "gateware/LimeDFB/CycloneIV/CycloneIV_PLL_TOP/src/pll_phase_track.vhd",
             "gateware/LimeDFB/CycloneIV/CycloneIV_PLL_TOP/ip/pll_reconfig_module/pll_reconfig_module.vhd"
         ]
 

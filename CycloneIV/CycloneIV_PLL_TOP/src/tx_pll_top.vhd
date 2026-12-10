@@ -73,6 +73,7 @@ entity tx_pll_top is
    smpl_cmp_done     : in std_logic;
    smpl_cmp_error    : in std_logic;
    dynps_dbg         : out std_logic_vector(31 downto 0); -- last auto search result (pll_ps_fsm ps_dbg)
+   dynps_rb          : out std_logic_vector(79 downto 0); -- phase readback (pll_phase_track): status, phase, period, win_min, win_max
    --Overall configuration PLL status
    busy              : out std_logic
    
@@ -132,6 +133,8 @@ signal inst2_pll_phasestep       : std_logic;
 signal inst2_ps_status           : std_logic;
 signal inst2_ps_busy             : std_logic;
 signal inst2_ps_done             : std_logic;
+signal inst2_ps_dbg              : std_logic_vector(31 downto 0);
+signal c1_cfg                    : std_logic_vector(17 downto 0);
 signal inst2_pll_reset_req       : std_logic;
 signal inst2_pll_phasecounterselect : std_logic_vector(2 downto 0);
 signal inst2_pll_phaseupdown        : std_logic; 
@@ -391,9 +394,46 @@ pll_ps_top_inst2 : entity work.pll_ps_top
       smpl_cmp_en             => smpl_cmp_en,
       smpl_cmp_done           => smpl_cmp_done_sync,
       smpl_cmp_error          => smpl_cmp_error_sync,
-      ps_dbg                  => dynps_dbg
+      ps_dbg                  => inst2_ps_dbg
             
       );  
+
+----------------------------------------------------------------------------
+-- C1 phase readback: counts the phase steps sent to C1 (pll_phase_track.vhd)
+----------------------------------------------------------------------------
+-- C1 field of the reconfiguration data (pll_ctrl.vhd): bypass, high(7:0), odd, low(7:0)
+c1_cfg_gen : for i in 0 to 17 generate
+   c1_cfg(i) <= rcnfig_data_sync(89 - i);
+end generate;
+
+pll_phase_track_inst5 : entity work.pll_phase_track
+   generic map(
+      g_CNT_SEL               => "011"
+   )
+   port map(
+      clk                     => inst1_pll_scanclk,
+      reset_n                 => pll_logic_reset_n,
+      pll_areset              => pll_areset_q,
+      pll_configupdate        => pll_configupdate_q,
+      pll_reconfig            => rcnfig_en_sync_scanclk,
+      cnt_cfg                 => c1_cfg,
+      pll_phasecounterselect  => inst2_pll_phasecounterselect,
+      pll_phaseupdown         => inst2_pll_phaseupdown,
+      pll_phasestep           => inst2_pll_phasestep,
+      ps_en                   => dynps_en_sync,
+      ps_mode                 => dynps_mode_sync,
+      ps_updwn                => dynps_dir_sync,
+      ps_done                 => inst2_ps_done,
+      ps_status               => inst2_ps_status,
+      ps_dbg                  => inst2_ps_dbg,
+      rb_status               => dynps_rb(79 downto 64),
+      rb_phase                => dynps_rb(63 downto 48),
+      rb_period               => dynps_rb(47 downto 32),
+      rb_win_min              => dynps_rb(31 downto 16),
+      rb_win_max              => dynps_rb(15 downto 0)
+   );
+
+dynps_dbg <= inst2_ps_dbg;
 
        
    inst3_inclk <= '0' & pll_inclk;
