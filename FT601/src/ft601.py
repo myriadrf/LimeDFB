@@ -125,7 +125,22 @@ class FT601(LiteXModule):
         self.EP83_FIFO_data_reg = EP83_FIFO_data_reg
         EP83_fifo_rdusedw = Signal(FIFORD_SIZE(EP83_wwidth, FT_data_width, EP83_wrusedw_width))
         self.EP83_fifo_rdusedw = EP83_fifo_rdusedw
-        sync_reg0         = Signal(2)
+
+        ep03_rst_n_ft601 = Signal()
+        self.specials += MultiReg(self.stream_fifo_pc_fpga_reset_n, ep03_rst_n_ft601, odomain="ft601")
+        if m_clk_domain == "ft601":
+            ep03_rst_n_m = ep03_rst_n_ft601
+        else:
+            ep03_rst_n_m = Signal()
+            self.specials += MultiReg(self.stream_fifo_pc_fpga_reset_n, ep03_rst_n_m, odomain=m_clk_domain)
+
+        ep83_rst_n_ft601 = Signal()
+        self.specials += MultiReg(self.stream_fifo_fpga_pc_reset_n, ep83_rst_n_ft601, odomain="ft601")
+        if s_clk_domain == "ft601":
+            ep83_rst_n_s = ep83_rst_n_ft601
+        else:
+            ep83_rst_n_s = Signal()
+            self.specials += MultiReg(self.stream_fifo_fpga_pc_reset_n, ep83_rst_n_s, odomain=s_clk_domain)
 
         # arbiter signals
         arb_en            = Signal()
@@ -176,7 +191,7 @@ class FT601(LiteXModule):
             self.source.data.eq(          self.EP03_cdc.source.data),
             self.source.valid.eq(         self.EP03_cdc.source.valid),
             self.EP03_cdc.source.ready.eq(self.source.ready),
-            If(~sync_reg0[1],
+            If(~ep03_rst_n_m,
                self.source.valid.eq(         0),
                self.EP03_cdc.source.ready.eq(1),
             ),
@@ -184,8 +199,8 @@ class FT601(LiteXModule):
 
         self.comb += [
             # Reset.
-            self.EP03_conv.reset.eq(~sync_reg0[1]),
-            self.EP03_fifo.reset.eq(~sync_reg0[1]),
+            self.EP03_conv.reset.eq(~ep03_rst_n_ft601),
+            self.EP03_fifo.reset.eq(~ep03_rst_n_ft601),
 
             self.EP03_sink.valid.eq(self.EP03_fifo_status.busy_in),
             #EP03_fifo_wusedw.eq(    self.EP03_fifo.level),
@@ -331,18 +346,20 @@ class FT601(LiteXModule):
             # EP83 Fifo.
             # ----------
             # Reset
-            self.EP83_fifo.reset.eq(~self.stream_fifo_fpga_pc_reset_n),
-            self.EP83_conv.reset.eq(~self.stream_fifo_fpga_pc_reset_n),
+            self.EP83_fifo.reset.eq(~ep83_rst_n_ft601),
+            self.EP83_conv.reset.eq(~ep83_rst_n_ft601),
             # Fifo Interface -> stream.Endpoint
-            EP83_fifo_rdusedw.eq(Cat(0, self.EP83_fifo.level)),
+            EP83_fifo_rdusedw.eq(Mux(ep83_rst_n_ft601, Cat(0, self.EP83_fifo.level), 0)),
             # force flush when stream disable
             self.EP83_sink.connect(self.EP83_cdc.sink),
             self.EP83_cdc.source.connect(self.EP83_fifo.sink),
-            If(~self.stream_fifo_fpga_pc_reset_n,
-                self.EP83_sink.ready.eq(      0),
-                self.EP83_cdc.sink.valid.eq(  0),
+            If(~ep83_rst_n_s,
+                self.EP83_sink.ready.eq(     0),
+                self.EP83_cdc.sink.valid.eq( 0),
+            ),
+            If(~ep83_rst_n_ft601,
                 self.EP83_cdc.source.ready.eq(1),
-                self.EP83_fifo.sink.valid.eq( 0)
+                self.EP83_fifo.sink.valid.eq( 0),
             ),
 
             self.wr_active.eq(self.EP83_fifo_status.busy_out),
@@ -369,14 +386,10 @@ class FT601(LiteXModule):
             # EP83 Fifo.
             # ----------
             #self.EP83_conv.source.ready.eq(self.EP83_fifo_status.busy_in),
-            If( (self.EP83_conv.source.valid == 0b1) & (self.EP83_conv.source.ready == 0b1),
+            If(~ep83_rst_n_ft601,
+                EP83_FIFO_data_reg.eq(0),
+            ).Elif((self.EP83_conv.source.valid == 0b1) & (self.EP83_conv.source.ready == 0b1),
                 EP83_FIFO_data_reg.eq(self.EP83_conv.source.data),
-            ),
-
-            If(self.stream_fifo_pc_fpga_reset_n == 0b0,
-                sync_reg0.eq(0b00),
-            ).Else(
-                sync_reg0.eq(Cat(1, sync_reg0[0]))
             ),
         ]
 
@@ -406,7 +419,7 @@ class FT601(LiteXModule):
         # full FIFO loses data. Sticky until the stream is restarted.
         ep03_overflow = Signal()
         self.sync.ft601 += [
-            If(~sync_reg0[1],
+            If(~ep03_rst_n_ft601,
                 ep03_overflow.eq(0),
             ).Elif(self.EP03_sink.valid & ~self.EP03_sink.ready,
                 ep03_overflow.eq(1),
