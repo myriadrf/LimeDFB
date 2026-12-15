@@ -10,8 +10,11 @@
 -- NOTES:
 -- Self-checking: drives reconfigurations, manual steps, automatic searches
 -- (with and without the PLL reset at the start, up and down, failed) and checks
--- the readback words. The C1 configuration field is taken from reconfiguration
--- data built as in pll_ctrl.vhd, with the extraction used in tx_pll_top.vhd.
+-- the readback words. Also covers phase configurations of other counters (a
+-- manual shift, a search that resets the PLL) and of all output counters, a
+-- search released before its done, and a PLL reset inside a reconfiguration.
+-- The C1 configuration field is taken from reconfiguration data built as in
+-- pll_ctrl.vhd, with the extraction used in tx_pll_top.vhd.
 -- Run: ghdl -a --std=08 pll_phase_track.vhd pll_phase_track_tb.vhd
 --      ghdl -r --std=08 pll_phase_track_tb
 -- ----------------------------------------------------------------------------
@@ -46,6 +49,7 @@ architecture tb_behave of pll_phase_track_tb is
    signal pll_phasestep          : std_logic := '0';
    signal ps_en                  : std_logic := '0';
    signal ps_mode                : std_logic := '0';
+   signal ps_cnt                 : std_logic_vector(2 downto 0) := "011";
    signal ps_updwn               : std_logic := '1';
    signal ps_done                : std_logic := '0';
    signal ps_status              : std_logic := '0';
@@ -96,6 +100,7 @@ begin
          pll_phasestep          => pll_phasestep,
          ps_en                  => ps_en,
          ps_mode                => ps_mode,
+         ps_cnt                 => ps_cnt,
          ps_updwn               => ps_updwn,
          ps_done                => ps_done,
          ps_status              => ps_status,
@@ -128,7 +133,8 @@ begin
          end loop;
       end procedure;
 
-      procedure reconfig (byp : std_logic; high : natural; low : natural) is
+      -- rst: PLL reset inside the reconfiguration, as pll_reconfig_module drives it
+      procedure reconfig (byp : std_logic; high : natural; low : natural; rst : boolean := false) is
       begin
          pllcfg_data  <= pllcfg(byp, high, low);
          tick(2);
@@ -137,6 +143,11 @@ begin
          pll_configupdate <= '1';
          tick(1);
          pll_configupdate <= '0';
+         if (rst) then
+            pll_areset <= '1';
+            tick(3);
+            pll_areset <= '0';
+         end if;
          tick(4);
          pll_reconfig <= '0';
          tick(2);
@@ -259,25 +270,38 @@ begin
       finish('0', 2, 10);
       check("search down", 7, c_AUTO, 2, 64, 60, 68);
 
+      -- Manual shift on non-C1 (C0) after a successful search: C1 phase, window, flags and count stay intact
+      start('1', '1');
+      areset;
+      steps(20, "011", '1');
+      finish('0', 10, 18);
+      check("search before non-C1", 8, c_AUTO, 20, 64, 10, 18);
+      ps_cnt <= "010";
+      start('0', '1');
+      steps(3, "010", '1');
+      finish('0', 0, 0);
+      ps_cnt <= "011";
+      check("non-C1 manual shift", 8, c_AUTO, 20, 64, 10, 18);
+
       -- Failed search: phase still tracked, window cleared
       start('1', '1');
       steps(2, "011", '1');
       finish('1', 0, 0);
-      check("search failed", 8, c_FAIL, 4, 64, 0, 0);
+      check("search failed", 9, c_FAIL, 22, 64, 0, 0);
 
-      -- Reset outside a phase configuration: phase back to 0, nothing else changes
+      -- Reset outside a phase configuration: phase back to 0, search flags cleared, count incremented
       areset;
-      check("areset", 8, c_FAIL, 0, 64, 0, 0);
+      check("areset", 10, c_MAN, 0, 64, 0, 0);
 
       -- Bypassed C1 -> period 8; largest division 255 + 255 -> 4080
       reconfig('1', 4, 4);
-      check("bypass", 9, c_MAN, 0, 8, 0, 0);
+      check("bypass", 11, c_MAN, 0, 8, 0, 0);
       steps(9, "011", '1');
-      check("bypass wrap", 9, c_MAN, 1, 8, 0, 0);
+      check("bypass wrap", 11, c_MAN, 1, 8, 0, 0);
       reconfig('0', 255, 255);
-      check("div 510", 10, c_MAN, 0, 4080, 0, 0);
+      check("div 510", 12, c_MAN, 0, 4080, 0, 0);
       steps(1, "011", '0');
-      check("div 510 down", 10, c_MAN, 4079, 4080, 0, 0);
+      check("div 510 down", 12, c_MAN, 4079, 4080, 0, 0);
 
       -- Search over more than a period: window min reduced, width kept
       reconfig('0', 2, 2);
@@ -285,7 +309,50 @@ begin
       areset;
       steps(50, "011", '1');
       finish('0', 40, 47);
-      check("search > period", 12, c_AUTO, 18, 32, 8, 15);
+      check("search > period", 14, c_AUTO, 18, 32, 8, 15);
+
+      -- Manual shift of all output counters: C1 moves, tracked as a C1 configuration
+      ps_cnt <= "000";
+      start('0', '1');
+      steps(3, "000", '1');
+      finish('0', 0, 0);
+      ps_cnt <= "011";
+      check("all counters manual", 15, c_MAN, 21, 32, 0, 0);
+
+      -- Search from 21: window 21 + 1 .. 21 + 5
+      start('1', '1');
+      steps(4, "011", '1');
+      finish('0', 1, 5);
+      check("search from 21", 16, c_AUTO, 25, 32, 22, 26);
+
+      -- Search on C0 with the PLL reset at its start: C1 back at the reference
+      -- phase, flags cleared by the reset, the C0 result ignored
+      ps_cnt <= "010";
+      start('1', '1');
+      areset;
+      steps(6, "010", '1');
+      finish('0', 2, 4);
+      ps_cnt <= "011";
+      check("non-C1 search", 17, c_MAN, 0, 32, 0, 0);
+
+      -- Search from the reference phase
+      start('1', '1');
+      areset;
+      steps(9, "011", '1');
+      finish('0', 3, 6);
+      check("search from 0", 18, c_AUTO, 9, 32, 3, 6);
+
+      -- Search released before its done (host timeout): phase kept, flags cleared
+      start('1', '1');
+      areset;
+      steps(7, "011", '1');
+      ps_en <= '0';
+      tick(4);
+      check("released search", 19, c_MAN, 7, 32, 0, 0);
+
+      -- PLL reset inside a reconfiguration: counted once, with the reconfiguration
+      reconfig('0', 3, 3, true);
+      check("reconfig with reset", 20, c_MAN, 0, 48, 0, 0);
 
       report "pll_phase_track_tb: all checks passed";
       sim_done <= true;

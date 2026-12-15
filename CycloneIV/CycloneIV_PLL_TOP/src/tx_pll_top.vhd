@@ -422,6 +422,7 @@ pll_phase_track_inst5 : entity work.pll_phase_track
       pll_phasestep           => inst2_pll_phasestep,
       ps_en                   => dynps_en_sync,
       ps_mode                 => dynps_mode_sync,
+      ps_cnt                  => dynps_cnt_sel_sync,
       ps_updwn                => dynps_dir_sync,
       ps_done                 => inst2_ps_done,
       ps_status               => inst2_ps_status,

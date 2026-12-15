@@ -19,18 +19,24 @@
 -- Readback words, 16 bits each:
 --   rb_status  : (0)    phase valid: the period is known (a reconfiguration has
 --                       been seen)
---                (1)    the last phase configuration was an automatic search
---                (3:2)  result of the last phase configuration: 0 = success,
+--                (1)    the current phase was set by an automatic search
+--                (3:2)  result of that phase configuration: 0 = success,
 --                       1 = automatic search failed
---                (4)    window valid: rb_win_min/rb_win_max hold the window of
---                       the last phase configuration (a successful search)
---                (15:8) update count, incremented on every reconfiguration and
---                       completed phase configuration
+--                (4)    window valid: rb_win_min/rb_win_max hold the window
+--                       found by that search
+--                (15:8) update count, incremented on every event below
 --   rb_phase   : current counter phase in steps, 0 .. period - 1
 --   rb_period  : steps per counter period (8 x division), 0 = unknown
 --   rb_win_min : first passing step of the search window, 0 .. period - 1
 --   rb_win_max : last passing step, rb_win_min + window width (exceeds
 --                period - 1 when the window wraps through phase 0)
+-- Events that update the flags (1) to (4) and the update count:
+--   - ps_done of a phase configuration of the tracked counter or of all output
+--     counters (ps_cnt): flags from its mode and result. Phase configurations
+--     of other counters leave the flags as they are.
+--   - Flags cleared: reconfiguration start; PLL reset outside a phase
+--     configuration of the tracked counter; such a configuration released
+--     (ps_en low) before its ps_done, as after a host timeout.
 -- The window comes from the pll_ps_fsm result (ps_dbg: window min/max in steps
 -- from the search start) and the phase at the search start.
 -- ----------------------------------------------------------------------------
@@ -61,6 +67,7 @@ entity pll_phase_track is
       -- Phase configuration (pll_ps_top)
       ps_en                  : in    std_logic;                     -- rising edge starts a phase configuration
       ps_mode                : in    std_logic;                     -- 0 - manual, 1 - automatic search
+      ps_cnt                 : in    std_logic_vector(2 downto 0);  -- target counter ("000" = all, "011" = C1)
       ps_updwn               : in    std_logic;                     -- search direction, 1 - up
       ps_done                : in    std_logic;                     -- rising edge ends a phase configuration
       ps_status              : in    std_logic;                     -- automatic search: 1 - failed
@@ -86,6 +93,8 @@ architecture arch of pll_phase_track is
    signal reconfig_reg : std_logic;
    signal en_reg       : std_logic;
    signal done_reg     : std_logic;
+   signal areset_reg   : std_logic;
+   signal cfg_active   : std_logic; -- phase configuration of the tracked counter in progress
 
    signal auto_mode    : std_logic;
    signal search_up    : std_logic;
@@ -121,6 +130,8 @@ begin
          reconfig_reg <= '0';
          en_reg       <= '0';
          done_reg     <= '0';
+         areset_reg   <= '0';
+         cfg_active   <= '0';
          auto_mode    <= '0';
          search_up    <= '1';
          start_phase  <= (others => '0');
@@ -138,6 +149,7 @@ begin
          reconfig_reg <= pll_reconfig;
          en_reg       <= ps_en;
          done_reg     <= ps_done;
+         areset_reg   <= pll_areset;
 
          -- Tracked counter phase: one step per PHASESTEP pulse, wraps at the period
          v_step := pll_phasestep = '1' and step_reg = '0' and
@@ -169,6 +181,7 @@ begin
             end if;
             period      <= resize(v_div & "000", period'length);
             phase       <= (others => '0');
+            cfg_active  <= '0';
             win_busy    <= '0';
             flag_auto   <= '0';
             flag_failed <= '0';
@@ -176,8 +189,12 @@ begin
             update_cnt  <= update_cnt + 1;
          end if;
 
-         -- Phase configuration start
+         -- Phase configuration start. Only configurations of the tracked counter,
+         -- or of all output counters, move its phase and set the flags.
          if (ps_en = '1' and en_reg = '0') then
+            if (ps_cnt = g_CNT_SEL or ps_cnt = "000") then
+               cfg_active <= '1';
+            end if;
             auto_mode   <= ps_mode;
             search_up   <= ps_updwn;
             start_phase <= phase;
@@ -185,29 +202,49 @@ begin
 
          -- PLL reset or configuration update: back at the reference phase. The
          -- automatic search resets the PLL at its start, so it starts from 0 too.
+         -- A reset outside a phase configuration of the tracked counter, and
+         -- outside a reconfiguration, also clears the flags.
          if (pll_areset = '1' or pll_configupdate = '1') then
             phase       <= (others => '0');
             start_phase <= (others => '0');
+            if (pll_areset = '1' and areset_reg = '0' and cfg_active = '0' and pll_reconfig = '0') then
+               win_busy    <= '0';
+               flag_auto   <= '0';
+               flag_failed <= '0';
+               flag_window <= '0';
+               update_cnt  <= update_cnt + 1;
+            end if;
          end if;
 
-         -- Phase configuration done
-         if (ps_done = '1' and done_reg = '0') then
-            if (auto_mode = '1' and ps_status = '0') then
-               -- Window in steps from the search start, reduced to one period below
-               v_dbg_min := unsigned(ps_dbg(29 downto 20));
-               v_dbg_max := unsigned(ps_dbg(19 downto 10));
-               win_width <= v_dbg_max - v_dbg_min;
-               if (search_up = '1') then
-                  win_acc <= signed(resize(start_phase, win_acc'length)) +
-                             signed(resize(v_dbg_min, win_acc'length));
+         -- Phase configuration end: ps_done, or ps_en released before it (the
+         -- counter may have moved, so the flags no longer describe its phase)
+         if (cfg_active = '1') then
+            if (ps_done = '1' and done_reg = '0') then
+               cfg_active <= '0';
+               if (auto_mode = '1' and ps_status = '0') then
+                  -- Window in steps from the search start, reduced to one period below
+                  v_dbg_min := unsigned(ps_dbg(29 downto 20));
+                  v_dbg_max := unsigned(ps_dbg(19 downto 10));
+                  win_width <= v_dbg_max - v_dbg_min;
+                  if (search_up = '1') then
+                     win_acc <= signed(resize(start_phase, win_acc'length)) +
+                                signed(resize(v_dbg_min, win_acc'length));
+                  else
+                     win_acc <= signed(resize(start_phase, win_acc'length)) -
+                                signed(resize(v_dbg_max, win_acc'length));
+                  end if;
+                  win_busy <= '1';
                else
-                  win_acc <= signed(resize(start_phase, win_acc'length)) -
-                             signed(resize(v_dbg_max, win_acc'length));
+                  flag_auto   <= auto_mode;
+                  flag_failed <= auto_mode;
+                  flag_window <= '0';
+                  update_cnt  <= update_cnt + 1;
                end if;
-               win_busy <= '1';
-            else
-               flag_auto   <= auto_mode;
-               flag_failed <= auto_mode;
+            elsif (ps_en = '0') then
+               cfg_active  <= '0';
+               win_busy    <= '0';
+               flag_auto   <= '0';
+               flag_failed <= '0';
                flag_window <= '0';
                update_cnt  <= update_cnt + 1;
             end if;
