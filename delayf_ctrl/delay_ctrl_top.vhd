@@ -28,6 +28,9 @@ entity delay_ctrl_top is
       delay_mode        : in  std_logic;  -- 0 - manual(not supported), 1 - auto
       delay_done        : out std_logic;
       delay_error       : out std_logic;
+      -- window of the last successful automatic search, see delay_ctrl_fsm
+      win_min           : out std_logic_vector(7 downto 0);
+      win_max           : out std_logic_vector(7 downto 0);
       --signals from sample compare module (required for automatic phase searching)
       smpl_cmp_en       : out std_logic;
       smpl_cmp_done     : in std_logic;
@@ -71,6 +74,8 @@ inst0_delay_ctrl_fsm : entity work.delay_ctrl_fsm
       delay_mode        => delay_mode ,
       delay_done        => delay_done ,
       delay_error       => delay_error,
+      win_min           => win_min,
+      win_max           => win_max,
       --signals from sample compare module (required for automatic phase searching)
       smpl_cmp_en       => smpl_cmp_en   ,
       smpl_cmp_done     => smpl_cmp_done ,

@@ -13,7 +13,9 @@ from migen import *
 from litex.gen import *
 
 from litex.build.io import DDROutput
-from migen.genlib.cdc import MultiReg
+from migen.genlib.cdc import MultiReg, BusSynchronizer
+
+from gateware.LimeDFB.lms7002.src.lms7002_ddin import LATTICE_DELAYF_DEL_VALUE
 
 
 # LMS7002 CLK --------------------------------------------------------------------------------------
@@ -53,6 +55,91 @@ class LMS7002CLKBase(LiteXModule):
 
 
 
+class DelayfTapTracker(LiteXModule):
+    """Tap of a DELAYF chain moved by delayf_ctrl (lms_rx domain) and the result of its last
+    automatic search, for the LMS64C PLLCFG_EXT phase readback. The DELAYF has no tap readback:
+    LOADN reloads DEL_VALUE and each MOVE pulse moves one tap up (delayf_ctrl drives DIRECTION
+    to 0), saturating at 127. Readback words, in the pll_phase_track layout:
+      status  : (0) tap valid (always 1), (1) the current tap was set by an automatic search,
+                (3:2) result (0 = success, 1 = search failed), (4) window valid, (15:8) update
+                count, incremented on every event that sets or clears (4:1)
+      tap     : current tap, 0..127
+      win_min : first passing tap of the window found by that search, 0 when not valid
+      win_max : last passing tap of that window, 0 when not valid
+    Flags are set when a search of this chain (start rising in automatic mode while sel_match)
+    reports done, and cleared when start is released before done (as after a host timeout).
+    win_min / win_max inputs: delay_ctrl_fsm window, in moves from DEL_VALUE.
+    """
+    def __init__(self, del_value, loadn, move, start, mode, sel_match, done, error, win_min, win_max):
+        self.status  = Signal(16)
+        self.tap     = Signal(7)
+        self.win_min = Signal(7)
+        self.win_max = Signal(7)
+
+        # # #
+
+        tap         = Signal(7, reset=del_value)
+        move_d      = Signal()
+        start_d     = Signal()
+        done_d      = Signal()
+        cfg_active  = Signal()
+        flag_auto   = Signal()
+        flag_failed = Signal()
+        flag_window = Signal()
+        update_cnt  = Signal(8)
+        wmin        = Signal(7)
+        wmax        = Signal(7)
+
+        def tap_of(moves):
+            # Absolute tap after `moves` MOVE pulses from DEL_VALUE (the DELAYF saturates at 127).
+            return Mux(moves > 127 - del_value, 127, del_value + moves)
+
+        self.sync.lms_rx += [
+            move_d.eq(move),
+            start_d.eq(start),
+            done_d.eq(done),
+            If(~loadn,
+                tap.eq(del_value),
+            ).Elif(move & ~move_d & (tap != 127),
+                tap.eq(tap + 1),
+            ),
+            # delay_ctrl_fsm only acts on a start in automatic mode.
+            If(start & ~start_d & mode & sel_match,
+                cfg_active.eq(1),
+            ),
+            If(cfg_active,
+                If(done & ~done_d,
+                    # done / error rise in the same cycle as the window outputs update.
+                    cfg_active.eq(0),
+                    flag_auto.eq(1),
+                    flag_failed.eq(error),
+                    flag_window.eq(~error),
+                    If(~error,
+                        wmin.eq(tap_of(win_min)),
+                        wmax.eq(tap_of(win_max)),
+                    ),
+                    update_cnt.eq(update_cnt + 1),
+                ).Elif(~start,
+                    # Released before done: the tap may have moved, the flags no longer apply.
+                    cfg_active.eq(0),
+                    flag_auto.eq(0),
+                    flag_failed.eq(0),
+                    flag_window.eq(0),
+                    update_cnt.eq(update_cnt + 1),
+                ),
+            ),
+        ]
+        self.comb += [
+            self.status.eq(Cat(Constant(1, 1), flag_auto, flag_failed, Constant(0, 1),
+                flag_window, Constant(0, 3), update_cnt)),
+            self.tap.eq(tap),
+            If(flag_window,
+                self.win_min.eq(wmin),
+                self.win_max.eq(wmax),
+            ),
+        ]
+
+
 class LMS7002CLK_Lattice(LMS7002CLKBase):
     def __init__(self, platform, pads=None,
                  unified_csr=False, **kwargs):
@@ -78,6 +165,8 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
         self.delay_ctrl_sel   = Signal(2)
         self.delay_ctrl_done  = Signal()
         self.delay_ctrl_error = Signal()
+        self.delay_ctrl_win_min = Signal(8)
+        self.delay_ctrl_win_max = Signal(8)
         self.inst1_delayf_loadn  = Signal()
         self.inst1_delayf_move   = Signal()
 
@@ -98,6 +187,8 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
             i_delay_mode       = phcfg_mode_sync,
             o_delay_done       = self.delay_ctrl_done,
             o_delay_error      = self.delay_ctrl_error,
+            o_win_min          = self.delay_ctrl_win_min,
+            o_win_max          = self.delay_ctrl_win_max,
 
             # signals from sample compare module (required for automatic phase searching)
             o_smpl_cmp_en      = self.smpl_cmp_en,
@@ -192,9 +283,10 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
             c2_global.eq(pads.MCLK2),
         ]
 
+        fclk1_del_value = 40 # FCLK1 default (LOADN) delay in taps, tracked below
         self.specials += [
             Instance("DELAYF",
-                p_DEL_VALUE = 40,
+                p_DEL_VALUE = fclk1_del_value,
                 p_DEL_MODE  = "USER_DEFINED",
                 i_A         = inst1_q,
                 i_LOADN     = inst3_loadn,
@@ -214,6 +306,69 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
                 o_CFLAG     = inst4_cflag,
             ),
         ]
+
+        # Delay tap readback (LMS64C PLLCFG_EXT 0x0240..0x024C, phase readback layout) ----------
+        # TX (CNT_IND C1, delay_ctrl_sel 0): FCLK1 DELAYF. RX (any other CNT_IND, delay_ctrl_sel 3):
+        # the RX data input DELAYFs of lms7002_ddin, moved together (lms7002_top routes the same
+        # LOADN/MOVE to them). FCLK2 is not moved.
+        rx_sel   = Signal()
+        rx_loadn = Signal()
+        rx_move  = Signal()
+        self.comb += [
+            rx_sel.eq(self.delay_ctrl_sel == 0b11),
+            rx_loadn.eq(~rx_sel | self.inst1_delayf_loadn),
+            rx_move.eq(rx_sel & self.inst1_delayf_move),
+        ]
+        trackers = {
+            "tx": DelayfTapTracker(fclk1_del_value, inst3_loadn, inst3_move,
+                start=phcfg_start_sync, mode=phcfg_mode_sync, sel_match=(self.delay_ctrl_sel == 0b00),
+                done=self.delay_ctrl_done, error=self.delay_ctrl_error,
+                win_min=self.delay_ctrl_win_min, win_max=self.delay_ctrl_win_max),
+            "rx": DelayfTapTracker(LATTICE_DELAYF_DEL_VALUE, rx_loadn, rx_move,
+                start=phcfg_start_sync, mode=phcfg_mode_sync, sel_match=rx_sel,
+                done=self.delay_ctrl_done, error=self.delay_ctrl_error,
+                win_min=self.delay_ctrl_win_min, win_max=self.delay_ctrl_win_max),
+        }
+        self.tap_tracker_tx = trackers["tx"]
+        self.tap_tracker_rx = trackers["rx"]
+
+        tap_descs = {
+            "tx": f"FCLK1 DELAYF tap, 0..127 ({fclk1_del_value} after a delay reset)",
+            "rx": f"RX data input (DIQ2, ENABLE_IQSEL2) DELAYF tap, 0..127 ({LATTICE_DELAYF_DEL_VALUE} after a delay reset)",
+        }
+        self.delay_tap = LiteXModule()
+        for path in ("tx", "rx"):
+            trk = trackers[path]
+            # The words change only while a search runs: one coherent snapshot into sys.
+            words = Cat(trk.status, trk.tap, trk.win_min, trk.win_max)
+            sync  = BusSynchronizer(len(words), "lms_rx", "sys")
+            setattr(self, f"delay_tap_sync_{path}", sync)
+            self.comb += sync.i.eq(words)
+            status, tap, win_min, win_max = sync.o[0:16], sync.o[16:23], sync.o[23:30], sync.o[30:37]
+
+            fields = [
+                CSRField("tap_valid",    offset=0, size=1, description="1: the tap is known (always)."),
+                CSRField("auto_mode",    offset=1, size=1, description="1 when the current tap was set by an automatic search."),
+                CSRField("result",       offset=2, size=2, description="Result of that search (0 = success, 1 = search failed)."),
+                CSRField("window_valid", offset=4, size=1, description="1 when win_min and win_max hold the window found by that search."),
+                CSRField("update_count", offset=8, size=8, description="Incremented on every event that sets or clears bits 4:1."),
+            ]
+            csrs = [
+                ("status",  CSRStatus(16, fields=fields, name=f"{path}_status", description=f"{path.upper()} delay tap readback status: "
+                    "[0] tap valid, [1] automatic search, [3:2] result (0 = success, 1 = search failed), [4] window valid, [15:8] update count.")),
+                ("tap",     CSRStatus(16, name=f"{path}_tap",     description=f"{path.upper()} {tap_descs[path]}.")),
+                ("win_min", CSRStatus(16, name=f"{path}_win_min", description=f"{path.upper()} first passing tap of the last automatic search window, 0 when not valid.")),
+                ("win_max", CSRStatus(16, name=f"{path}_win_max", description=f"{path.upper()} last passing tap of the last automatic search window, 0 when not valid.")),
+            ]
+            for name, csr in csrs:
+                setattr(self.delay_tap, f"{path}_{name}", csr)
+            # A CSRStatus with fields drives its status from them: drive the fields.
+            self.comb += [getattr(csrs[0][1].fields, f.name).eq(status[f.offset:f.offset + f.size]) for f in fields]
+            self.comb += [
+                csrs[1][1].status.eq(tap),
+                csrs[2][1].status.eq(win_min),
+                csrs[3][1].status.eq(win_max),
+            ]
 
         # Delay Ctrl.
         if hasattr(self, "delay_ctrl_top"):

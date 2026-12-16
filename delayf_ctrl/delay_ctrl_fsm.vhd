@@ -27,6 +27,11 @@ entity delay_ctrl_fsm is
       delay_mode        : in  std_logic;  -- 0 - manual, 1 - auto
       delay_done        : out std_logic;
       delay_error       : out std_logic;
+      -- window of the last successful automatic search, in delay steps from the default
+      -- delay (DEL_VALUE, loaded at the search start): first and last passing step, both
+      -- inclusive. Updated when the search reports done without error, held otherwise.
+      win_min           : out std_logic_vector(7 downto 0);
+      win_max           : out std_logic_vector(7 downto 0);
       --signals from sample compare module (required for automatic phase searching)
       smpl_cmp_en       : out std_logic;
       smpl_cmp_done     : in  std_logic;
@@ -63,6 +68,10 @@ signal half_delay_range : unsigned(delayf_ctrl_ndelay'length-1 downto 0);
 signal middle_delay     : unsigned(delayf_ctrl_ndelay'length-1 downto 0);
 
 signal move_wait_cnt    : unsigned(3 downto 0);
+
+signal last_pass        : unsigned(delayf_ctrl_ndelay'length-1 downto 0); -- last passing step of the window
+signal win_min_reg      : std_logic_vector(delayf_ctrl_ndelay'length-1 downto 0);
+signal win_max_reg      : std_logic_vector(delayf_ctrl_ndelay'length-1 downto 0);
 
 signal smpl_cmp_done_reg :std_logic;
 
@@ -364,6 +373,34 @@ begin
       
    end if;
 end process;
+
+-- ----------------------------------------------------------------------------
+-- Search window readback. max_delay is the first failing step after the window,
+-- or C_MAX_DELAY_STEPS when the range ends (that step may pass or fail), so the
+-- last passing step is recorded separately: passing compares before max_found.
+-- Read only, the search does not use it.
+-- ----------------------------------------------------------------------------
+process(clk, reset_n)
+begin
+   if reset_n = '0' then
+      last_pass   <= (others=>'0');
+      win_min_reg <= (others=>'0');
+      win_max_reg <= (others=>'0');
+   elsif rising_edge(clk) then
+      if current_state = check_samples AND smpl_cmp_done_reg = '0' AND smpl_cmp_done = '1' AND
+         smpl_cmp_error = '0' AND max_found_reg = '0' then
+         last_pass <= move_cnt;
+      end if;
+
+      if current_state = done then
+         win_min_reg <= std_logic_vector(min_delay);
+         win_max_reg <= std_logic_vector(last_pass);
+      end if;
+   end if;
+end process;
+
+win_min <= win_min_reg;
+win_max <= win_max_reg;
 
 -- ----------------------------------------------------------------------------
 -- output ports

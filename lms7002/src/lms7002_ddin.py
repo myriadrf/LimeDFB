@@ -13,6 +13,10 @@ from litex.build.io import DDRInput
 
 # LMS7002 DDIN -------------------------------------------------------------------------------------
 
+# Lattice: default (LOADN) delay of the RX data input DELAYFs, in taps. LMS7002CLK_Lattice tracks the
+# delay from this value.
+LATTICE_DELAYF_DEL_VALUE = 1
+
 class LMS7002DDIN(LiteXModule):
     def __init__(self, platform, vendor, iq_width=12, pads=None, invert_input_clock=False):
         # Delay control
@@ -54,7 +58,7 @@ class LMS7002DDIN(LiteXModule):
                     # Delay components.
                     # -----------------
                     Instance("DELAYF",
-                        p_DEL_VALUE = 1,
+                        p_DEL_VALUE = LATTICE_DELAYF_DEL_VALUE,
                         p_DEL_MODE  = "USER_DEFINED",
                         i_A         = buf_datain,
                         i_LOADN     = self.data_loadn,
