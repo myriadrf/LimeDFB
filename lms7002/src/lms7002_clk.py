@@ -317,6 +317,13 @@ class LMS7002CLK_Altera(LMS7002CLKBase):
                 pads.FCLK1.eq(self.max10_pll.c0_global),
                 pads.FCLK2.eq(self.max10_pll.c2_global),
             ]
+
+            # Phase readback: one PLL, pll_phase_track on C1 (TX) and C3 (RX), in the scan
+            # clock, which is sys.
+            self.add_pll_phase_csrs(
+                tx_rb = self.max10_pll.txpll_ps_rb, tx_label = "TX", tx_cnt = "C1",
+                rx_rb = self.max10_pll.rxpll_ps_rb, rx_label = "RX", rx_cnt = "C3",
+            )
         elif family == "cycloneIV":
             from gateware.LimeDFB.CycloneIV.CycloneIV_PLL_TOP.src.cycloneIV_pll_top import CycloneIVPLLTop
 
@@ -381,38 +388,11 @@ class LMS7002CLK_Altera(LMS7002CLKBase):
             #     pads assigned within cycloneiv_pll
             ]
 
-            # C1 phase readback (LMS64C PLLCFG_EXT 0x0240..0x024C): pll_phase_track in each PLL
-            # counts the phase steps sent to C1. Five read-only 16-bit words per PLL, in LMS64C
-            # register order; the firmware maps the addresses onto these CSRs. pll_phase_track
-            # runs in the PLL scan clock, which is sys, so the words are read directly.
-            def pll_phase_status_fields():
-                # New fields for each CSR: a CSRField is a signal, so a shared list would share them.
-                return [
-                    CSRField("phase_valid",  offset=0, size=1, description="1 when phase and period are valid (a reconfiguration has been seen)."),
-                    CSRField("auto_mode",    offset=1, size=1, description="1 when the current C1 phase was set by an automatic search."),
-                    CSRField("result",       offset=2, size=2, description="Result of the phase configuration that set the current C1 phase (0 = success, 1 = search failed)."),
-                    CSRField("window_valid", offset=4, size=1, description="1 when win_min and win_max hold the window found by that search."),
-                    CSRField("update_count", offset=8, size=8, description="Incremented on every event that sets or clears bits 4:1."),
-                ]
-            pll_phase_words = [
-                ("status",  "[0] phase valid, [1] automatic search, [3:2] result (0 = success, 1 = search failed), [4] window valid, [15:8] update count"),
-                ("phase",   "C1 phase in PLL phase steps (1/8 VCO period), 0 .. period - 1"),
-                ("period",  "Phase steps per C1 period (8 x C1 division), 0 = unknown"),
-                ("win_min", "Search window first passing step, 0 .. period - 1"),
-                ("win_max", "Search window last passing step (exceeds period - 1 when the window wraps)"),
-            ]
-            self.pll_phase = LiteXModule()
-            for pll, ps_rb in (("tx", self.cycloneiv_pll.txpll_ps_rb), ("rx", self.cycloneiv_pll.rxpll_ps_rb)):
-                for i, (name, desc) in enumerate(pll_phase_words):
-                    word   = ps_rb[64 - 16 * i:80 - 16 * i]
-                    fields = pll_phase_status_fields() if name == "status" else []
-                    csr    = CSRStatus(16, fields=fields, name=f"{pll}_{name}", description=f"{pll.upper()} PLL {desc}.")
-                    setattr(self.pll_phase, f"{pll}_{name}", csr)
-                    if fields:
-                        # A CSRStatus with fields drives its status from them: drive the fields.
-                        self.comb += [getattr(csr.fields, f.name).eq(word[f.offset:f.offset + f.size]) for f in fields]
-                    else:
-                        self.comb += csr.status.eq(word)
+            # Phase readback: pll_phase_track on C1 of each PLL, in the scan clock, which is sys.
+            self.add_pll_phase_csrs(
+                tx_rb = self.cycloneiv_pll.txpll_ps_rb, tx_label = "TX PLL", tx_cnt = "C1",
+                rx_rb = self.cycloneiv_pll.rxpll_ps_rb, rx_label = "RX PLL", rx_cnt = "C1",
+            )
 
         else:
             raise ValueError(
@@ -428,6 +408,41 @@ class LMS7002CLK_Altera(LMS7002CLKBase):
         # calls, placement-dependent). Synchronise it into lms_rx, as the Xilinx path does.
         pll_smpl_cmp_en = self.max10_pll.smpl_cmp_en if family == "max10" else self.cycloneiv_pll.smpl_cmp_en
         self.specials += MultiReg(pll_smpl_cmp_en, self.smpl_cmp_en, odomain="lms_rx")
+
+    def add_pll_phase_csrs(self, tx_rb, tx_label, tx_cnt, rx_rb, rx_label, rx_cnt):
+        # Phase readback (LMS64C PLLCFG_EXT 0x0240..0x024C): pll_phase_track counts the phase
+        # steps sent to the interface clock counter of the PLL (tx_cnt / rx_cnt). Five read-only
+        # 16-bit words per interface, in LMS64C register order; the firmware maps the addresses
+        # onto these CSRs. The *_rb words are in the PLL scan clock, which must be sys: they
+        # are read directly.
+        def pll_phase_status_fields(cnt):
+            # New fields for each CSR: a CSRField is a signal, so a shared list would share them.
+            return [
+                CSRField("phase_valid",  offset=0, size=1, description="1 when phase and period are valid (a reconfiguration has been seen)."),
+                CSRField("auto_mode",    offset=1, size=1, description=f"1 when the current {cnt} phase was set by an automatic search."),
+                CSRField("result",       offset=2, size=2, description=f"Result of the phase configuration that set the current {cnt} phase (0 = success, 1 = search failed)."),
+                CSRField("window_valid", offset=4, size=1, description="1 when win_min and win_max hold the window found by that search."),
+                CSRField("update_count", offset=8, size=8, description="Incremented on every event that sets or clears bits 4:1."),
+            ]
+        pll_phase_words = [
+            ("status",  "[0] phase valid, [1] automatic search, [3:2] result (0 = success, 1 = search failed), [4] window valid, [15:8] update count"),
+            ("phase",   "{cnt} phase in PLL phase steps (1/8 VCO period), 0 .. period - 1"),
+            ("period",  "Phase steps per {cnt} period (8 x {cnt} division), 0 = unknown"),
+            ("win_min", "Search window first passing step, 0 .. period - 1"),
+            ("win_max", "Search window last passing step (exceeds period - 1 when the window wraps)"),
+        ]
+        self.pll_phase = LiteXModule()
+        for pll, ps_rb, label, cnt in (("tx", tx_rb, tx_label, tx_cnt), ("rx", rx_rb, rx_label, rx_cnt)):
+            for i, (name, desc) in enumerate(pll_phase_words):
+                word   = ps_rb[64 - 16 * i:80 - 16 * i]
+                fields = pll_phase_status_fields(cnt) if name == "status" else []
+                csr    = CSRStatus(16, fields=fields, name=f"{pll}_{name}", description=f"{label} {desc.format(cnt=cnt)}.")
+                setattr(self.pll_phase, f"{pll}_{name}", csr)
+                if fields:
+                    # A CSRStatus with fields drives its status from them: drive the fields.
+                    self.comb += [getattr(csr.fields, f.name).eq(word[f.offset:f.offset + f.size]) for f in fields]
+                else:
+                    self.comb += csr.status.eq(word)
 
 class LMS7002CLK_Xilinx(LMS7002CLKBase):
     def __init__(self, platform, pads=None,
