@@ -77,7 +77,6 @@ architecture rtl of axis_chnl_combiner is
 
    type t_BYTE_ARRAY is array (0 to 3) of std_logic_vector(31 downto 0);
    signal byte_array       : t_BYTE_ARRAY;
-   signal byte_array_tkeep : std_logic_vector(g_DATA_WIDTH/8/4-1 downto 0);
 
    signal pipeline_en_stage1 : std_logic;
    signal valid_byte_count   : unsigned(3 downto 0);
@@ -89,7 +88,6 @@ architecture rtl of axis_chnl_combiner is
 
    signal write_pointer      : unsigned(4 downto 0);
    signal wrptr              : unsigned(3 downto 0);
-
 
    signal read_pointer       : unsigned(4 downto 0);
    signal rdptr              : unsigned(3 downto 0);
@@ -122,7 +120,7 @@ begin
    end process;
 
    rdptr <= read_pointer(read_pointer'LEFT-1 downto 0);
-
+   wrptr <= write_pointer(write_pointer'LEFT-1 downto 0);
 
 -- ----------------------------------------------------------------------------
 -- Stage0: Iput registers
@@ -154,23 +152,19 @@ begin
 -- Stage1: Capture only valid bytes
 -- ----------------------------------------------------------------------------
    process (aclk, aresetn)
-      variable count : integer range 0 to g_DATA_WIDTH/8/4-1 :=0;
+      variable count : integer range 0 to byte_array'length :=0;
    begin
       if aresetn = '0' then
          pipeline_en_stage1   <= '0';
          valid_byte_count     <= (others=>'0');
          byte_array           <= (others=>(others=>'0'));
-         byte_array_tkeep     <= (others=>'0');
       elsif rising_edge(aclk) then
          count :=0;
          if pipeline_en = '1' then 
             for i in 0 to s_axis_tuser_reg'LENGTH-1 loop
                if s_axis_tuser_reg(i)='1' then
                   byte_array(count) <= s_axis_tdata_reg(32*i+31 downto 32*i);
-                  byte_array_tkeep(count) <= '1'; 
                   count := count + 1; 
-               else 
-                  byte_array_tkeep(count) <= '0'; 
                end if;
             end loop;
             valid_byte_count <= to_unsigned(count, valid_byte_count'LENGTH);
@@ -186,28 +180,41 @@ begin
 -- Stage2: Accumulate valid bytes
 -- ----------------------------------------------------------------------------
    process (aclk, aresetn)
-      variable pointer  : integer range 0 to 31 :=0;
+      constant columns : natural := byte_array'length;
+      constant rows    : natural := (byte_accum'length / columns);
+
+      variable target_row : integer range 0 to rows-1 :=0;
+      variable lane       : integer range 0 to byte_array'length :=0;
    begin
       if aresetn = '0' then
-         pipeline_en_stage2   <= '0';
-         write_pointer        <= (others=>'0');
-         wrptr                <= (others=>'0');
-         byte_accum           <= (others=>(others=>'0'));
-         byte_accum_tkeep     <= (others=>'0');
+         pipeline_en_stage2 <= '0';
+         write_pointer      <= (others=>'0');
+         byte_accum         <= (others=>(others=>'0'));
+         byte_accum_tkeep   <= (others=>'0');
       elsif rising_edge(aclk) then
-         pointer:= to_integer(write_pointer);
-         if pipeline_en_stage1 = '1' then 
-            for i in 0 to byte_array_tkeep'LENGTH-1 loop
-               if byte_array_tkeep(i)='1' then
-                  byte_accum(pointer mod 16) <= byte_array(i);
-                  byte_accum_tkeep(pointer mod 16) <= '1'; 
-                  pointer:= (pointer + 1); 
-               else 
-                  byte_accum_tkeep(pointer mod 16) <= '0'; 
-               end if;
+         if pipeline_en_stage1 = '1' then
+            byte_accum_tkeep <= (others=>'0');
+            -- Treat byte_accum as a 4x4 matrix of 32-bit words.
+            -- Consecutive words always target distinct columns.
+            -- Write all active columns in parallel to avoid priority logic.
+            for column in 0 to columns-1 loop
+              target_row := to_integer(wrptr) / columns;
+              -- Wrap to next row when current one overflows.
+              if column < (to_integer(wrptr) mod columns) then
+                target_row := (target_row + 1) mod rows;
+              end if;
+              lane := (column - to_integer(wrptr)) mod columns;
+              if lane < valid_byte_count then
+                -- Individual write enables for each row.
+                for row in 0 to rows-1 loop
+                  if target_row = row then
+                    byte_accum(columns * row + column) <= byte_array(lane);
+                    byte_accum_tkeep(columns * row + column) <= '1';
+                  end if;
+                end loop;
+              end if;
             end loop;
-            write_pointer <= to_unsigned(pointer, write_pointer'LENGTH);
-            wrptr         <= to_unsigned((pointer mod 16), wrptr'LENGTH);
+            write_pointer <= write_pointer + valid_byte_count;
             pipeline_en_stage2 <= '1';
          else 
             pipeline_en_stage2 <= '0';
@@ -283,10 +290,10 @@ end process;
 ram_buffer_overflow <= ram_buffer_byte_occupied(16);
 
 
-s_axis_tready_reg <= '0' when (aresetn='0' OR (
-                              write_pointer(write_pointer'LEFT) /= read_pointer(read_pointer'LEFT) AND 
-                              write_pointer(write_pointer'LEFT-1 downto 0) = read_pointer(read_pointer'LEFT-1 downto 0) ) OR
-                              wrusedw >= 8) else '1';
+-- Reserve space for both pipeline stages and the incoming transfer.
+-- With no output transfer, the wrusedw limit is 16 - 4 (stage 1) - 4 (stage 0) - 4 (input) = 4.
+-- A simultaneous output transfer frees 4 samples, raising the limit to 8.
+s_axis_tready_reg <= '1' when (aresetn='1' AND ((m_axis_tready='1' AND wrusedw <= 8) OR (wrusedw <= 4))) else '0';
 
 s_axis_tready <= s_axis_tready_reg;
 
