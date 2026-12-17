@@ -290,10 +290,10 @@ end process;
 ram_buffer_overflow <= ram_buffer_byte_occupied(16);
 
 
-s_axis_tready_reg <= '0' when (aresetn='0' OR (
-                              write_pointer(write_pointer'LEFT) /= read_pointer(read_pointer'LEFT) AND 
-                              write_pointer(write_pointer'LEFT-1 downto 0) = read_pointer(read_pointer'LEFT-1 downto 0) ) OR
-                              wrusedw >= 8) else '1';
+-- Reserve space for both pipeline stages and the incoming transfer.
+-- With no output transfer, the wrusedw limit is 16 - 4 (stage 1) - 4 (stage 0) - 4 (input) = 4.
+-- A simultaneous output transfer frees 4 samples, raising the limit to 8.
+s_axis_tready_reg <= '1' when (aresetn='1' AND ((m_axis_tready='1' AND wrusedw <= 8) OR (wrusedw <= 4))) else '0';
 
 s_axis_tready <= s_axis_tready_reg;
 
