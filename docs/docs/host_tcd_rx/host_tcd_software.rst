@@ -24,8 +24,11 @@ matching ``split_size`` and preparing destination DMA mappings.
 
 While stopped, select program mode and reset the table for a new stream.
 Queue the initial parents using the procedure below, enable HostTCD execution,
-then start acquisition. Service completion records during operation to release
-FIFO capacity and track when destination buffers can be reused.
+then start acquisition. For abort-capable gateware, ``STOP_MODE=0`` selects
+abort (the default) and ``STOP_MODE=1`` selects graceful drain. Use ``ENABLE=1``
+to run and ``ENABLE=0`` to stop using the selected mode. Service completion
+records during operation to release FIFO capacity and track when destination
+buffers can be reused.
 
 .. _host-tcd-rx-descriptor-table:
 
@@ -265,15 +268,40 @@ buffer recycling when unread samples must be preserved.
 Stopping and reconfiguration
 ============================
 
-Disable HostTCD first and keep acquisition running until the current parent
-drains and ``busy`` clears. Then stop acquisition, consume completions and
-assert ``flush`` before reconfiguration. A parent cannot drain after its sample
-supply stops.
+``ENABLE=1`` runs; ``ENABLE=0`` stops using ``STOP_MODE``:
 
-Flush changes require stream-start RX enable, HostTCD busy and native writer
-enable to be zero. An unsafe request is ignored and reported in status bit 4;
-clear the request before continuing. Fatal sequencer or DMA faults require
-SoC reset recovery.
+* ``0``: abort (default; requires ``CAPABILITIES`` bit 25).
+* ``1``: graceful drain. Keep samples flowing until ``BUSY=0``, then stop
+  acquisition. Builds without abort support always drain.
+
+Stop mode is sampled on the stop write. To abort a stalled drain, select
+``STOP_MODE=0`` and write ``ENABLE=0`` again.
+
+.. _host-tcd-rx-abort-sequence:
+
+Abort and restart
+-----------------
+
+1. Write ``STOP_MODE=0``, then ``ENABLE=0``. Gateware stops descriptor issuance,
+   disables the native writer and waits for its current PCIe request to finish.
+   It then resets descriptor/payload/completion state, selects program mode
+   and flushes acquisition. No further samples are needed.
+2. Poll ``STOP_STATUS``: bit 2 means complete; bit 3 means failed, with the
+   stage in bits 7:4. Completion leaves ``BUSY=0``, writer disabled and
+   ``FLUSH=1``. Failure leaves ``BUSY=1`` and blocks restart; retry abort or
+   reset the device. The default abort deadline is 2**24 system clocks.
+3. Configure format, channel map and a new epoch while flushed. Write
+   ``FLUSH=0`` and wait for acquisition status bit 0 to clear. Queue fresh
+   parents, write ``ENABLE=1`` and enable acquisition if needed. Releasing
+   flush alone does not resume capture after abort.
+
+Abort discards unfinished parents and unread completions. Retain DMA mappings
+until the driver establishes quiescence. A process crash does not request
+abort; driver teardown must stop HostTCD before freeing its DMA buffers.
+
+Software flush requires HostTCD idle and the native writer disabled, with
+acquisition disabled or held off by abort. Blocked requests set acquisition
+status bit 4. The sample timer is preserved across flush and abort.
 
 
 .. _host-tcd-rx-status-errors:
@@ -307,7 +335,8 @@ Descriptor table CSR reference
    * - ``RX_HOST_TCD_CAPABILITIES``
      - Read-only capabilities: bits 0--7 give the maximum channel count, bits
        8--23 the parent table depth and bit 24 ordered payload commands. Bit 31
-       inhibits execution for table-only builds. The replacement RX path
+       inhibits execution for table-only builds. Bit 25 advertises RX abort-on-stop
+       and the stop status/mode CSRs. The replacement RX path
        supports four channels and 16 parents.
    * - ``RX_HOST_TCD_CHANNEL_COUNT``
      - Stages the participating logical destination count, from 1 to 4.
@@ -343,16 +372,18 @@ Descriptor table CSR reference
        mode consumes entries; loop mode recycles them. This is not the
        completion record count.
    * - ``RX_HOST_TCD_ENABLE``
-     - Set to 1 to execute queued parents. Clear to drain the active parent and
-       stop; keep acquisition running until busy clears.
+     - One-bit execution control, reset value 0: write 1 to run, 0 to stop.
+       With capability bit 25, stop uses the separate ``STOP_MODE`` CSR;
+       otherwise it always drains. Enable writes do not modify stop mode.
    * - ``RX_HOST_TCD_LOOP_PROG_N``
      - Select while stopped: 0 executes parents once in program mode; 1 repeats
        the queued table in loop mode. Stage parents in program mode before
        selecting loop mode.
    * - ``RX_HOST_TCD_RESET``
      - Write 1 while execution is disabled, submission idle and the sequencer
-       stopped to clear the table. Active reset requests are rejected; fatal
-       sequencer faults require SoC reset.
+       stopped to clear the table. Active reset requests are rejected. Use
+       abort-on-stop to recover a stalled or faulted RX sequencer when supported;
+       otherwise recovery requires SoC reset.
    * - ``RX_HOST_TCD_SPLIT_SIZE``
      - Channel-block size in bytes: 4096 for IQ16 or 3072 for IQ12 with 1024
        samples per block. Must match the acquisition format.
@@ -369,8 +400,11 @@ Descriptor table CSR reference
      - Write a mask to clear corresponding sticky error bits. Clearing
        diagnostics does not recover a fatal sequencer fault.
    * - ``RX_HOST_TCD_BUSY``
-     - Read-only sequencer activity. Wait for 0 after disabling execution
-       before changing mode, resetting or stopping acquisition.
+     - Read-only sequencer activity, including abort cleanup. Remains 1 after
+       abort failure. Wait for 0 after disabling execution before changing loop
+       mode or resetting; graceful stop also requires this before stopping
+       acquisition. ``STOP_MODE`` may be changed while busy; a new stop write
+       is required to request abort during a stalled graceful drain.
    * - ``RX_HOST_TCD_OUTSTANDING``
      - Read-only issued DMA child descriptors awaiting retirement.
    * - ``RX_HOST_TCD_CHILD_ISSUED``
@@ -382,6 +416,19 @@ Descriptor table CSR reference
        busy.
    * - ``RX_HOST_TCD_RING_SIZE``
      - Read-only number of parents captured when loop execution starts.
+   * - ``RX_HOST_TCD_STOP_STATUS`` (0x6c, capability bit 25 only)
+     - Bit 0: stopped with execution disabled; bit 1: abort in progress;
+       bit 2: abort complete; bit 3: abort failed. Bits 7:4 report the current
+       abort stage, retained on failure: 1 bus takeover, 2 writer disable,
+       3 writer idle, 4 native program mode, 5 native table reset, 6 RX flush.
+       Done/failure clear on a new abort request; done also clears on restart.
+       Existing CSR offsets are unchanged.
+   * - ``RX_HOST_TCD_STOP_MODE`` (0x70, capability bit 25 only)
+     - One-bit stop selection: 0 abort (reset default), 1 graceful drain.
+       Sampled on a write of ``ENABLE=0``. Changing mode alone neither requests
+       stop nor changes a stop in progress; write ``ENABLE=0`` again to request
+       abort after selecting abort mode during a stalled graceful drain.
+       This CSR retains its value across enable writes and abort cleanup.
 
 Destination DMA addresses must be 32-byte aligned and cover the entire payload
 without wrapping the 64-bit address range. Use positive per-channel lengths
@@ -413,9 +460,11 @@ above uses its separate ``RX_HOST_TCD_`` prefix.
    * - ``VERSION``
      - Read-only acquisition/completion ABI version: 2.
    * - ``FLUSH``
-     - Defaults to 1. Hold while stopped to clear queues and apply
-       configuration. Clear and wait for status bit 0 to clear before
-       acquisition. Never flush active DMA.
+     - Defaults to 1. Abort sets it to 1 after the native writer is idle.
+       Hold while stopped to clear queues and apply configuration. Clear and
+       wait for status bit 0 to clear before enabling HostTCD or acquisition.
+       After abort, clearing flush alone does not release the capture hold.
+       Never flush active DMA.
    * - ``IQ12``
      - Format configuration while flushed: 0 preserves IQ16; 1 packs the upper
        twelve bits of I and Q.

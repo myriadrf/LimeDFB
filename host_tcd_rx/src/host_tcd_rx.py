@@ -57,8 +57,10 @@ class HostTCDRX(LiteXModule):
         self.comb += [self.smpl_nr_cnt_out.eq(self.smpl_nr_cnt), self.sink.ready.eq(1)]
 
         self.version = CSRStatus(32, name="version")
-        self.flush = CSRStorage(1, reset=1, name="flush", description=
-            "Hold at 1 while stopped to reset queues and apply configuration. Never flush an active DMA.")
+        self.flush = CSRStorage(1, reset=1, name="flush", write_from_dev=True, description=
+            "Hold at 1 while stopped to reset queues and apply configuration. "
+            "Abort sets this register to 1; software may clear it before enabling HostTCD. "
+            "Never flush an active DMA.")
         self.iq12 = CSRStorage(1, name="iq12", description="0=IQ16, 1=packed upper 12 bits of I and Q.")
         self.channel_map = CSRStorage(8, reset=0xe4, name="channel_map", description=
             "Four two-bit logical-to-physical channel indices. Must be a permutation.")
@@ -84,7 +86,16 @@ class HostTCDRX(LiteXModule):
         self.fatal = Signal()
         self.flush_allowed = Signal(reset=1)
         self.soft_reset = soft_reset = Signal(reset=1)
-        self.sync += If(self.flush_allowed, soft_reset.eq(self.flush.storage))
+        # Abort forces reset only until cleanup is acknowledged. Transfer reset
+        # ownership to the ordinary FLUSH CSR, so existing software can configure
+        # and release flush before HostTCD is enabled again. Capture stays blocked
+        # independently until the controller accepts an explicit new start.
+        self.abort = Signal()
+        self.capture_inhibit = Signal()
+        self.abort_ack = Signal()
+        self.comb += [self.flush.we.eq(self.abort), self.flush.dat_w.eq(1)]
+        self.sync += If(self.abort, soft_reset.eq(1)).Elif(self.flush_allowed,
+            soft_reset.eq(self.flush.storage))
         self.active_iq12 = Signal()
         self.active_map = Signal(8, reset=0xe4)
         epoch = Signal(32)
@@ -104,9 +115,10 @@ class HostTCDRX(LiteXModule):
             MultiReg(capture_request, capture_acq, odomain=s_clk_domain),
             MultiReg(flush_acq, flush_ack, odomain=m_clk_domain),
             MultiReg(capture_acq, capture_sys, odomain=m_clk_domain)]
+        self.comb += self.abort_ack.eq(self.abort & self.flush.storage & soft_reset & flush_ack & ~capture_sys)
         if rx_stream_en is None:
             rx_stream_en = Signal()
-        self.comb += capture_request.eq(rx_stream_en & ~soft_reset & ~invalid_map & ~self.fatal)
+        self.comb += capture_request.eq(rx_stream_en & ~self.capture_inhibit & ~soft_reset & ~invalid_map & ~self.fatal)
         self.comb += [self.version.status.eq(2), self.record_words.status.eq(24), self.slot_size.status.eq(slot_samples),
             self.slot_bytes.status.eq(Mux(self.active_iq12, slot_samples*3, slot_samples*4)),
             self.capacity.status.eq(completion_depth),
