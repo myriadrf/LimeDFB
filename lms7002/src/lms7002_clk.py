@@ -58,8 +58,8 @@ class LMS7002CLKBase(LiteXModule):
 class DelayfTapTracker(LiteXModule):
     """Tap of a DELAYF chain moved by delayf_ctrl (lms_rx domain) and the result of its last
     automatic search, for the LMS64C PLLCFG_EXT phase readback. The DELAYF has no tap readback:
-    LOADN reloads DEL_VALUE and each MOVE pulse moves one tap up (delayf_ctrl drives DIRECTION
-    to 0), saturating at 127. Readback words, in the pll_phase_track layout:
+    LOADN reloads DEL_VALUE and each MOVE pulse moves one tap, up (DIRECTION 0, saturating at
+    127) or down (DIRECTION 1, saturating at 0). Readback words, in the pll_phase_track layout:
       status  : (0) tap valid (always 1), (1) the current tap was set by an automatic search,
                 (3:2) result (0 = success, 1 = search failed), (4) window valid, (15:8) update
                 count, incremented on every event that sets or clears (4:1)
@@ -68,9 +68,9 @@ class DelayfTapTracker(LiteXModule):
       win_max : last passing tap of that window, 0 when not valid
     Flags are set when a search of this chain (start rising in automatic mode while sel_match)
     reports done, and cleared when start is released before done (as after a host timeout).
-    win_min / win_max inputs: delay_ctrl_fsm window, in moves from DEL_VALUE.
+    win_min / win_max inputs: delay_ctrl_fsm window, in taps.
     """
-    def __init__(self, del_value, loadn, move, start, mode, sel_match, done, error, win_min, win_max):
+    def __init__(self, del_value, loadn, move, direction, start, mode, sel_match, done, error, win_min, win_max):
         self.status  = Signal(16)
         self.tap     = Signal(7)
         self.win_min = Signal(7)
@@ -90,18 +90,20 @@ class DelayfTapTracker(LiteXModule):
         wmin        = Signal(7)
         wmax        = Signal(7)
 
-        def tap_of(moves):
-            # Absolute tap after `moves` MOVE pulses from DEL_VALUE (the DELAYF saturates at 127).
-            return Mux(moves > 127 - del_value, 127, del_value + moves)
-
         self.sync.lms_rx += [
             move_d.eq(move),
             start_d.eq(start),
             done_d.eq(done),
             If(~loadn,
                 tap.eq(del_value),
-            ).Elif(move & ~move_d & (tap != 127),
-                tap.eq(tap + 1),
+            ).Elif(move & ~move_d,
+                If(direction,
+                    If(tap != 0,
+                        tap.eq(tap - 1),
+                    ),
+                ).Elif(tap != 127,
+                    tap.eq(tap + 1),
+                ),
             ),
             # delay_ctrl_fsm only acts on a start in automatic mode.
             If(start & ~start_d & mode & sel_match,
@@ -115,8 +117,8 @@ class DelayfTapTracker(LiteXModule):
                     flag_failed.eq(error),
                     flag_window.eq(~error),
                     If(~error,
-                        wmin.eq(tap_of(win_min)),
-                        wmax.eq(tap_of(win_max)),
+                        wmin.eq(win_min),
+                        wmax.eq(win_max),
                     ),
                     update_cnt.eq(update_cnt + 1),
                 ).Elif(~start,
@@ -169,6 +171,12 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
         self.delay_ctrl_win_max = Signal(8)
         self.inst1_delayf_loadn  = Signal()
         self.inst1_delayf_move   = Signal()
+        self.inst1_delayf_direction = Signal()
+        self.delay_ctrl_def      = Signal(8)
+
+        # Default (LOADN) taps: FCLK1 DELAYF here, RX data input DELAYFs in lms7002_ddin. The delay
+        # control starts every automatic search with a delay reset and steps down from them to tap 0.
+        fclk1_del_value = 40
 
         phcfg_start_sync = Signal()
         phcfg_updn_sync  = Signal()
@@ -185,6 +193,7 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
             i_delay_sel        = self.delay_ctrl_sel,
             i_delay_dir        = phcfg_updn_sync,
             i_delay_mode       = phcfg_mode_sync,
+            i_delay_def        = self.delay_ctrl_def,
             o_delay_done       = self.delay_ctrl_done,
             o_delay_error      = self.delay_ctrl_error,
             o_win_min          = self.delay_ctrl_win_min,
@@ -198,7 +207,7 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
 
             o_delayf_loadn     = self.inst1_delayf_loadn,
             o_delayf_move      = self.inst1_delayf_move,
-            o_delayf_direction = Open(),
+            o_delayf_direction = self.inst1_delayf_direction,
         )
 
         # Host sets CNT_IND = clockIndex + 2: TX (clockIndex=1) -> 0b0011 -> FCLK1 (0),
@@ -206,8 +215,10 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
         self.comb += [
             If(cnt_ind_sync == 0b0011,
                 self.delay_ctrl_sel.eq(0),
+                self.delay_ctrl_def.eq(fclk1_del_value),
             ).Else(
                 self.delay_ctrl_sel.eq(3),
+                self.delay_ctrl_def.eq(LATTICE_DELAYF_DEL_VALUE),
             ),
             self.CLK_CTRL.PLLCFG_DONE.status.eq(1),
             self.CLK_CTRL.PLLCFG_BUSY.status.eq(0),
@@ -215,11 +226,13 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
 
         self.sync.lms_rx += [
             If(self.delay_ctrl_sel == 0b00,
-                self.loadn.eq(self.inst1_delayf_loadn),
-                self.move.eq (self.inst1_delayf_move),
+                self.loadn.eq    (self.inst1_delayf_loadn),
+                self.move.eq     (self.inst1_delayf_move),
+                self.direction.eq(self.inst1_delayf_direction),
             ).Else(
-                self.loadn.eq(1),
-                self.move.eq (0),
+                self.loadn.eq    (1),
+                self.move.eq     (0),
+                self.direction.eq(0),
             ),
         ]
 
@@ -283,7 +296,6 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
             c2_global.eq(pads.MCLK2),
         ]
 
-        fclk1_del_value = 40 # FCLK1 default (LOADN) delay in taps, tracked below
         self.specials += [
             Instance("DELAYF",
                 p_DEL_VALUE = fclk1_del_value,
@@ -310,7 +322,7 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
         # Delay tap readback (LMS64C PLLCFG_EXT 0x0240..0x024C, phase readback layout) ----------
         # TX (CNT_IND C1, delay_ctrl_sel 0): FCLK1 DELAYF. RX (any other CNT_IND, delay_ctrl_sel 3):
         # the RX data input DELAYFs of lms7002_ddin, moved together (lms7002_top routes the same
-        # LOADN/MOVE to them). FCLK2 is not moved.
+        # LOADN/MOVE/DIRECTION to them). FCLK2 is not moved.
         rx_sel   = Signal()
         rx_loadn = Signal()
         rx_move  = Signal()
@@ -320,11 +332,11 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
             rx_move.eq(rx_sel & self.inst1_delayf_move),
         ]
         trackers = {
-            "tx": DelayfTapTracker(fclk1_del_value, inst3_loadn, inst3_move,
+            "tx": DelayfTapTracker(fclk1_del_value, inst3_loadn, inst3_move, inst3_direction,
                 start=phcfg_start_sync, mode=phcfg_mode_sync, sel_match=(self.delay_ctrl_sel == 0b00),
                 done=self.delay_ctrl_done, error=self.delay_ctrl_error,
                 win_min=self.delay_ctrl_win_min, win_max=self.delay_ctrl_win_max),
-            "rx": DelayfTapTracker(LATTICE_DELAYF_DEL_VALUE, rx_loadn, rx_move,
+            "rx": DelayfTapTracker(LATTICE_DELAYF_DEL_VALUE, rx_loadn, rx_move, self.inst1_delayf_direction,
                 start=phcfg_start_sync, mode=phcfg_mode_sync, sel_match=rx_sel,
                 done=self.delay_ctrl_done, error=self.delay_ctrl_error,
                 win_min=self.delay_ctrl_win_min, win_max=self.delay_ctrl_win_max),

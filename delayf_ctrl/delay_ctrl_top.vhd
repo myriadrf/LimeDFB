@@ -26,6 +26,8 @@ entity delay_ctrl_top is
       delay_sel         : in  std_logic_vector(1 downto 0); --0 FCLK1, 1 - TX_DIQ(not supported), 2 - FLCK2(not supported), 3 - RX_DIQ
       delay_dir         : in  std_logic;
       delay_mode        : in  std_logic;  -- 0 - manual(not supported), 1 - auto
+      -- default tap (DEL_VALUE, 0 to 127) of the selected DELAYF, see delay_ctrl_fsm
+      delay_def         : in  std_logic_vector(7 downto 0);
       delay_done        : out std_logic;
       delay_error       : out std_logic;
       -- window of the last successful automatic search, see delay_ctrl_fsm
@@ -72,6 +74,7 @@ inst0_delay_ctrl_fsm : entity work.delay_ctrl_fsm
       delay_sel         => delay_sel  ,
       delay_dir         => delay_dir  ,
       delay_mode        => delay_mode ,
+      delay_def         => delay_def  ,
       delay_done        => delay_done ,
       delay_error       => delay_error,
       win_min           => win_min,

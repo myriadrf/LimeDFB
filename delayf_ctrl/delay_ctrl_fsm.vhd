@@ -25,11 +25,15 @@ entity delay_ctrl_fsm is
       delay_sel         : in  std_logic_vector(1 downto 0); --0 FCLK1, 1 - TX_DIQ(not supported), 2 - FLCK2(not supported), 3 - RX_DIQ
       delay_dir         : in  std_logic;
       delay_mode        : in  std_logic;  -- 0 - manual, 1 - auto
+      -- default tap (DEL_VALUE, 0 to 127) of the selected DELAYF: the tap a delay reset
+      -- (LOADN) loads. The automatic search steps from it down to tap 0, sweeps up to tap 127
+      -- and moves back to the middle of the window from it.
+      delay_def         : in  std_logic_vector(7 downto 0);
       delay_done        : out std_logic;
       delay_error       : out std_logic;
-      -- window of the last successful automatic search, in delay steps from the default
-      -- delay (DEL_VALUE, loaded at the search start): first and last passing step, both
-      -- inclusive. Updated when the search reports done without error, held otherwise.
+      -- window of the last successful automatic search, in DELAYF taps (0 to 127): first and
+      -- last passing tap, both inclusive. Updated when the search reports done without error,
+      -- held otherwise.
       win_min           : out std_logic_vector(7 downto 0);
       win_max           : out std_logic_vector(7 downto 0);
       --signals from sample compare module (required for automatic phase searching)
@@ -59,10 +63,10 @@ signal delay_en_reg     : std_logic;
 signal min_found_reg    : std_logic;
 signal max_found_reg    : std_logic;
 signal ndelay           : unsigned(delayf_ctrl_ndelay'length-1 downto 0);
-signal move_cnt         : unsigned(delayf_ctrl_ndelay'length-1 downto 0);
+signal ndelay_dir       : std_logic; -- direction of the delayf_ctrl request: 1 - decrease, 0 - increase
+signal move_cnt         : unsigned(delayf_ctrl_ndelay'length-1 downto 0); -- current tap during the search (sweep from tap 0)
 
 signal min_delay        : unsigned(delayf_ctrl_ndelay'length-1 downto 0);
-signal max_delay        : unsigned(delayf_ctrl_ndelay'length-1 downto 0);
 signal delay_range      : unsigned(delayf_ctrl_ndelay'length-1 downto 0);
 signal half_delay_range : unsigned(delayf_ctrl_ndelay'length-1 downto 0);
 signal middle_delay     : unsigned(delayf_ctrl_ndelay'length-1 downto 0);
@@ -78,7 +82,7 @@ signal smpl_cmp_done_reg :std_logic;
 signal delayf_ctrl_en_reg : std_logic;
 signal delayf_ctrl_done_reg : std_logic;
 
-constant C_MAX_DELAY_STEPS : integer := 128;
+constant C_MAX_TAP : integer := 127; -- last DELAYF tap, the search sweeps taps 0 to C_MAX_TAP
 
 --attribute syn_state_machine                  : boolean;
 --attribute syn_state_machine of current_state : signal is true;
@@ -99,20 +103,21 @@ constant C_MAX_DELAY_STEPS : integer := 128;
 
 
 
-signal current_state, next_state, debug_curent_state : std_logic_vector(11 downto 0);
+signal current_state, next_state, debug_curent_state : std_logic_vector(12 downto 0);
 
-constant idle                 : std_logic_vector(11 downto 0) := 12x"800";  
-constant reset_delay          : std_logic_vector(11 downto 0) := 12x"400";
-constant move_delay           : std_logic_vector(11 downto 0) := 12x"200";
-constant move_wait            : std_logic_vector(11 downto 0) := 12x"100";
-constant check_state          : std_logic_vector(11 downto 0) := 12x"080";
-constant check_smpl_cmp_done  : std_logic_vector(11 downto 0) := 12x"040";
-constant check_samples        : std_logic_vector(11 downto 0) := 12x"020";
-constant min_found            : std_logic_vector(11 downto 0) := 12x"010";
-constant max_found            : std_logic_vector(11 downto 0) := 12x"008";
-constant move_to_middle       : std_logic_vector(11 downto 0) := 12x"004";
-constant error                : std_logic_vector(11 downto 0) := 12x"002";
-constant done                 : std_logic_vector(11 downto 0) := 12x"001";
+constant move_to_zero         : std_logic_vector(12 downto 0) := 13x"1000";
+constant idle                 : std_logic_vector(12 downto 0) := 13x"0800";
+constant reset_delay          : std_logic_vector(12 downto 0) := 13x"0400";
+constant move_delay           : std_logic_vector(12 downto 0) := 13x"0200";
+constant move_wait            : std_logic_vector(12 downto 0) := 13x"0100";
+constant check_state          : std_logic_vector(12 downto 0) := 13x"0080";
+constant check_smpl_cmp_done  : std_logic_vector(12 downto 0) := 13x"0040";
+constant check_samples        : std_logic_vector(12 downto 0) := 13x"0020";
+constant min_found            : std_logic_vector(12 downto 0) := 13x"0010";
+constant max_found            : std_logic_vector(12 downto 0) := 13x"0008";
+constant move_to_middle       : std_logic_vector(12 downto 0) := 13x"0004";
+constant error                : std_logic_vector(12 downto 0) := 13x"0002";
+constant done                 : std_logic_vector(12 downto 0) := 13x"0001";
 
 attribute syn_encoding                    : string;
 attribute syn_encoding of current_state   : signal is "safe,onehot";
@@ -175,12 +180,20 @@ fsm : process(all) begin
             if min_found_reg = '1' AND max_found_reg ='1' then 
                next_state <= move_to_middle;
             else   
-               next_state <= check_smpl_cmp_done;
+               next_state <= move_to_zero;
             end if;
          else
             next_state <= reset_delay;
          end if;
          
+      -- The search starts at tap 0: step down from the default tap the reset loaded
+      when move_to_zero =>
+         if delayf_ctrl_done_reg ='0' AND delayf_ctrl_done = '1' then
+            next_state <= check_smpl_cmp_done;
+         else
+            next_state <= move_to_zero;
+         end if;
+
       when check_state =>
          if min_found_reg = '1' AND max_found_reg = '1' then 
             next_state <= reset_delay;
@@ -207,7 +220,9 @@ fsm : process(all) begin
             elsif smpl_cmp_error = '1' AND min_found_reg = '1' AND max_found_reg = '1'then
                next_state <= error;
             else
-               if unsigned(move_cnt) < C_MAX_DELAY_STEPS then
+               -- move_cnt is the tap just checked: stop at the last tap, the DELAYF does not
+               -- move past it
+               if move_cnt < C_MAX_TAP then
                   next_state <= move_delay;
                else
                   if min_found_reg = '1' then 
@@ -263,8 +278,10 @@ fsm : process(all) begin
 end process fsm;
 
 
-delay_range <= max_delay - min_delay;
+-- Middle of the passing window (first to last passing tap), in taps
+delay_range <= last_pass - min_delay;
 half_delay_range <= '0' & delay_range(delay_range'length-1 downto 1);
+middle_delay <= min_delay + half_delay_range;
 -- ----------------------------------------------------------------------------
 -- FSM dependant registers
 -- ----------------------------------------------------------------------------
@@ -272,26 +289,41 @@ process(clk, reset_n)
 begin
    if reset_n = '0' then 
       ndelay               <= (others=>'0');
+      ndelay_dir           <= '0';
       delayf_ctrl_en_reg   <= '0';
       smpl_cmp_en          <= '0';
       min_found_reg        <= '0';
       max_found_reg        <= '0';
       move_cnt             <= (others=>'0');
       min_delay            <= (others=>'0');
-      max_delay            <= (others=>'0');
       delay_done           <= '0';
       delay_error          <= '0';
       move_wait_cnt        <= (others=>'0');
    elsif rising_edge(clk) then 
+      -- delayf_ctrl request: ndelay = 0 is a delay reset (LOADN, tap = delay_def), otherwise
+      -- ndelay single-tap moves in the direction ndelay_dir
       if current_state = reset_delay then 
-         ndelay<= (others=>'0');
+         ndelay     <= (others=>'0');
+         ndelay_dir <= '0';
+      elsif current_state = move_to_zero then
+         -- delay_def = 0: a request of 0 reloads tap 0
+         ndelay     <= unsigned(delay_def);
+         ndelay_dir <= '1';
       elsif current_state = move_to_middle then 
-         ndelay <= min_delay + half_delay_range;
+         -- from the default tap to the middle; equal: a request of 0 reloads the default tap
+         if middle_delay < unsigned(delay_def) then
+            ndelay     <= unsigned(delay_def) - middle_delay;
+            ndelay_dir <= '1';
+         else
+            ndelay     <= middle_delay - unsigned(delay_def);
+            ndelay_dir <= '0';
+         end if;
       else 
-         ndelay <= to_unsigned(1, ndelay'length);
+         ndelay     <= to_unsigned(1, ndelay'length);
+         ndelay_dir <= '0';
       end if;
       
-      if (current_state=move_delay OR current_state = reset_delay OR current_state = move_to_middle ) AND delayf_ctrl_en_reg ='0' then 
+      if (current_state=move_delay OR current_state = reset_delay OR current_state = move_to_zero OR current_state = move_to_middle ) AND delayf_ctrl_en_reg ='0' then
          delayf_ctrl_en_reg <= '1';
       elsif (delayf_ctrl_done_reg = '0' AND delayf_ctrl_done = '1') OR current_state = idle then 
          delayf_ctrl_en_reg <= '0';
@@ -338,15 +370,6 @@ begin
          min_delay <= min_delay;
       end if;
       
-      if current_state = max_found then 
-         max_delay <= move_cnt;
-      elsif current_state = idle then 
-         max_delay <= to_unsigned(C_MAX_DELAY_STEPS, max_delay'length);
-      else 
-         max_delay <= max_delay;
-      end if;
-      
-      
       if current_state = done OR current_state = error then 
          delay_done <= '1';
       elsif delay_en_reg = '0' and delay_en = '1' then 
@@ -375,10 +398,8 @@ begin
 end process;
 
 -- ----------------------------------------------------------------------------
--- Search window readback. max_delay is the first failing step after the window,
--- or C_MAX_DELAY_STEPS when the range ends (that step may pass or fail), so the
--- last passing step is recorded separately: passing compares before max_found.
--- Read only, the search does not use it.
+-- Last passing tap of the window (passing compares before max_found) and the search
+-- window readback. The window ends at the first failing tap after it or at C_MAX_TAP.
 -- ----------------------------------------------------------------------------
 process(clk, reset_n)
 begin
@@ -408,7 +429,7 @@ win_max <= win_max_reg;
 delayf_ctrl_ndelay <= std_logic_vector(ndelay);
 
 delayf_ctrl_en    <= delayf_ctrl_en_reg;
-delayf_ctrl_dir   <= '0';
+delayf_ctrl_dir   <= ndelay_dir;
 
 
   
