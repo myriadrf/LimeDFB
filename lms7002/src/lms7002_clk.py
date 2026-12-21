@@ -351,7 +351,9 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
         self.delay_tap = LiteXModule()
         for path in ("tx", "rx"):
             trk = trackers[path]
-            # The words change only while a search runs: one coherent snapshot into sys.
+            # The words change only while a search runs: one coherent snapshot into sys. The
+            # lms_rx clock runs once the LMS7002M drives MCLK2 (after its configuration): until
+            # the first snapshot arrives, every word reads 0 in sys.
             words = Cat(trk.status, trk.tap, trk.win_min, trk.win_max)
             sync  = BusSynchronizer(len(words), "lms_rx", "sys")
             setattr(self, f"delay_tap_sync_{path}", sync)
@@ -359,7 +361,7 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
             status, tap, win_min, win_max = sync.o[0:16], sync.o[16:23], sync.o[23:30], sync.o[30:37]
 
             fields = [
-                CSRField("tap_valid",    offset=0, size=1, description="1: the tap is known (always)."),
+                CSRField("tap_valid",    offset=0, size=1, description="1: the tap is known. 0 (and every word 0) until the LMS7002M RX clock runs, after its configuration."),
                 CSRField("auto_mode",    offset=1, size=1, description="1 when the current tap was set by an automatic search."),
                 CSRField("result",       offset=2, size=2, description="Result of that search (0 = success, 1 = search failed)."),
                 CSRField("window_valid", offset=4, size=1, description="1 when win_min and win_max hold the window found by that search."),
