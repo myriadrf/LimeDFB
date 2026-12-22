@@ -1,3 +1,5 @@
+:orphan:
+
 VHDL Module template
 ====================
 

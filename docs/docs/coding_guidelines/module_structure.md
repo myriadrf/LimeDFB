@@ -15,11 +15,11 @@ LimeDFB/
 ├── tools/sim/
 │   ├── limedfb_sim.py            Test runner (GHDL, Python standard library only)
 │   └── vhdl/limedfb_tb_pkg.vhd   check / check_equal / tb_finish helpers
-├── docs/docs/<module>/           Module documentation (Sphinx)
+├── docs/docs/<module>/           Module documentation (Sphinx), the only place for it
 │   ├── README.rst
-│   └── *.drawio.svg, wavedrom ...
+│   └── *.drawio.svg, *.svg, wavedrom ...
 └── <module>/
-    ├── README.md                 Short summary + link to docs/docs/<module>
+    ├── README.md                 Short summary + link to docs/docs/<module>/README.rst
     ├── file_list.tcl             SYNTH_SRC, SIM_SRC, DEP_MODULES, IP (Vivado)
     ├── add_module.tcl            Adds file_list.tcl to a Vivado project
     ├── src/                      Synthesizable RTL only
@@ -40,6 +40,19 @@ Rules:
 * Larger modules may contain sub-blocks (e.g. `dsp/decimate_4ch/`). Each
   sub-block that has its own testbench gets its own `sim/tests.toml`; the
   runner finds manifests at any depth.
+
+Documentation:
+
+* All documentation lives in `docs/docs/`, in a folder that mirrors the
+  module path: `rx_path_top/` → `docs/docs/rx_path_top/`,
+  `dsp/decimate_4ch/` → `docs/docs/dsp/decimate_4ch/`.
+* Diagrams, wavedrom sources and images go next to the page that uses them.
+  Editable sources (`.drawio.svg`, `.odg`) are committed together with the
+  exported images.
+* Module folders have no `doc/` folder. Their `README.md` only gives a
+  one-line description and links to the documentation page.
+* A change to a module's ports, generics, registers, timing or behaviour must
+  update its documentation page in the same pull request.
 
 ## 2. What a testbench must verify
 
@@ -186,11 +199,13 @@ A module goes back to **dev** if a change makes it stop meeting these requiremen
 ## 8. Adding a new module
 
 1. Copy `templates/my_module/` to `<module>/` and rename files and entities.
-2. Copy `templates/docs/my_module/README.rst` to `docs/docs/<module>/README.rst`,
+2. Copy `templates/docs/my_module/README.rst` (see
+   [Documentation Guidelines](../documentation/documentation_guidelines.rst)) to `docs/docs/<module>/README.rst`,
    add it to the toctree in `docs/docs/dfb_list.rst` and a row with status
    **dev** to `docs/docs/dfb_list/available_modules.csv`.
 3. Fill `file_list.tcl` and `sim/tests.toml`.
 4. Write testbenches covering section 2 and list them in the *Verification*
    section of the documentation.
 5. Run `<module>/sim/run.sh` until it passes, then `./run_tests.sh`.
-6. Open a pull request; it is merged when the **Testbenches** check is green.
+6. Open a pull request; it is merged when the **Testbenches** check is green
+   and the documentation page matches the code.

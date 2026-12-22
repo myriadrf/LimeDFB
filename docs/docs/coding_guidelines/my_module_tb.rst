@@ -1,3 +1,5 @@
+:orphan:
+
 Self-checking VHDL testbench template
 =====================================
 

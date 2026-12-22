@@ -1,3 +1,5 @@
+:orphan:
+
 Configuration file for VHDL VSG
 ===============================
 
