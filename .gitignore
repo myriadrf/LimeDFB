@@ -18,3 +18,9 @@ __Previews
 *.$$$
 *.PrjPcb.Zip
 *.log
+
+# Simulation output (tools/sim/limedfb_sim.py)
+build/
+*.ghw
+*.vcd
+*.fst

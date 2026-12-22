@@ -1,0 +1,48 @@
+# ----------------------------------------------------------------------------
+# Simulation manifest for my_module.
+# Read by tools/sim/limedfb_sim.py. Paths are relative to this file.
+# ----------------------------------------------------------------------------
+
+[module]
+name = "my_module"
+
+# Synthesizable sources of this module. Order does not matter; GHDL resolves
+# dependencies. Keep this in sync with SYNTH_SRC in ../file_list.tcl.
+sources = [
+   "../src/my_module.vhd",
+]
+
+# Testbenches, models and other simulation-only VHDL.
+# tools/sim/vhdl/limedfb_tb_pkg.vhd is always added by the runner.
+tb_sources = [
+   "../tb/my_module_tb.vhd",
+]
+
+# Other LimeDFB modules this one needs, as paths from the repository root.
+# Their `sources` are compiled in as well, e.g. deps = ["cdc"].
+deps = []
+
+# ----------------------------------------------------------------------------
+# Test runs. Each [[test]] elaborates `top` with the given generics.
+#   name       unique within this module
+#   top        testbench entity
+#   generics   overrides for top-level generics (optional)
+#   stop_time  simulation-time limit (default 10 ms; [module] stop_time sets
+#              the module default). Reaching it without tb_finish fails.
+#   skip       set to a reason string to report the test as skipped
+# ----------------------------------------------------------------------------
+
+[[test]]
+name = "default"
+top = "my_module_tb"
+
+[[test]]
+name = "width_1"
+top = "my_module_tb"
+generics = { g_DATA_WIDTH = 1, g_SEED = 7 }
+
+[[test]]
+name = "width_64_long"
+top = "my_module_tb"
+generics = { g_DATA_WIDTH = 64, g_SEED = 42, g_N_SAMPLES = 10000 }
+stop_time = "1 ms"

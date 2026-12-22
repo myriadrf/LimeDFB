@@ -1,0 +1,49 @@
+# Run all LimeDFB self-checking testbenches on every push and pull request.
+# Same command as locally: ./run_tests.sh (see docs/docs/coding_guidelines/module_structure.md)
+name: Testbenches
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GHDL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ghdl
+          ghdl --version
+
+      - name: Run testbenches
+        run: ./run_tests.sh
+
+      # Result table on the workflow run page, also when tests fail.
+      - name: Publish summary
+        if: always()
+        run: |
+          if [ -f build/sim/summary.md ]; then
+            cat build/sim/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No report produced, see the job log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # Full logs, JUnit XML and compile logs for download.
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-reports
+          path: |
+            build/sim/
+            !build/sim/**/work/
+          if-no-files-found: ignore
+          retention-days: 30

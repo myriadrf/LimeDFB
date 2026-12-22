@@ -65,11 +65,18 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 ```
 
-## 3. Annexes
+## 4. Module structure and verification
+
+Every module must follow the standard folder layout and have self-checking
+testbenches that run with `./run_tests.sh`. Requirements, testbench rules and
+the CI workflow are described in
+[Module Structure and Verification](./module_structure.md).
+
+## 5. Annexes
 ### Annex 1: VHDL module template
 [my_module.vhd](./my_module.rst)
 
-### Annex 2: VHDL testbench template
+### Annex 2: Self-checking VHDL testbench template
 [my_module_tb.vhd](./my_module_tb.rst)
 
 ### Annex 3: Configuration file for VHDL VSG
