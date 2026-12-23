@@ -11,15 +11,13 @@ from migen import *
 from migen.genlib.cdc       import MultiReg
 from migen.genlib.resetsync import AsyncResetSynchronizer
 
-from litex.build.vhd2v_converter import VHD2VConverter
-
 from litex.gen import *
 
 from litex.soc.interconnect                import stream
 from litex.soc.interconnect.axi.axi_stream import AXIStreamInterface
 from litex.soc.interconnect.csr            import *
 
-from gateware.common                                  import add_vhd2v_converter
+from gateware.LimeDFB.general.vhdl_instance import VHDLInstance
 
 from gateware.LimeDFB.lms7002.src.lms7002_ddin  import LMS7002DDIN
 from gateware.LimeDFB.lms7002.src.lms7002_ddout import LMS7002DDOUT
@@ -191,7 +189,9 @@ class LMS7002Top(LiteXModule):
         tx_cdc_lms_ready   = Signal()
         self.comb += self.tx_cdc.source.ready.eq(tx_cdc_lms_ready | ~tx_reset_n)
 
-        self.lms7002_tx = Instance("LMS7002_TX",
+        self.lms7002_tx = VHDLInstance(platform, "LMS7002_TX",
+            files = ["gateware/LimeDFB/lms7002/src/lms7002_tx.vhd"],
+
             # Parameters.
             p_G_IQ_WIDTH      = diq_width,
 
@@ -225,7 +225,9 @@ class LMS7002Top(LiteXModule):
         # ----------------------
         self.tx_ant_en = Signal()
 
-        self.edge_delay = Instance("edge_delay",
+        self.edge_delay = VHDLInstance(platform, "edge_delay",
+            files = ["gateware/LimeDFB/lms7002/src/edge_delay.vhd"],
+
             i_clk       = ClockSignal("lms_tx"),
             i_reset_n   = tx_reset_n,
             i_rise_dly  = fpgacfg_manager.txant_pre,
@@ -237,7 +239,9 @@ class LMS7002Top(LiteXModule):
 
         # test_data_dd.
         # -------------
-        self.tx_test_data_dd = Instance("test_data_dd",
+        self.tx_test_data_dd = VHDLInstance(platform, "test_data_dd",
+            files = ["gateware/LimeDFB/lms7002/src/test_data_dd.vhd"],
+
             # Clk/Reset.
             i_clk       = ClockSignal("lms_tx"),
             i_reset_n   = ~ResetSignal("lms_tx"),
@@ -267,7 +271,15 @@ class LMS7002Top(LiteXModule):
             o_diq_l     = tx_tst_ptrn_l,
         )
 
-        self.txiq_tst_ptrn = Instance("txiq_tst_ptrn", **txiq_tst_ptrn_params)
+        self.txiq_tst_ptrn = VHDLInstance(platform, "txiq_tst_ptrn",
+            files = [
+                # "gateware/LimeDFB/lms7002/src/mini_txiq_tst_ptrn.vhd",
+                "gateware/LimeDFB/lms7002/src/txiq_tst_ptrn.vhd",
+                "gateware/LimeDFB/general/sync_reg.vhd",
+                "gateware/LimeDFB/general/bus_sync_reg.vhd",
+            ],
+            **txiq_tst_ptrn_params
+        )
 
         # The TX phase search loops the TX test pattern back to RX through the LMS7002M,
         # so the RX-side sample comparator must accept the alternative pattern words.
@@ -361,11 +373,16 @@ class LMS7002Top(LiteXModule):
             o_DEBUG_DIQ_L_REG    = self.DEBUG_SMPL_CMP_DIQ_L_REG,
         )
 
-        self.smpl_cmp = Instance("smpl_cmp", **smpl_cmp_params)
+        self.smpl_cmp = VHDLInstance(platform, "smpl_cmp",
+            files = ["gateware/LimeDFB/lms7002/src/smpl_cmp_xtrx.vhd"],
+            **smpl_cmp_params
+        )
 
         # test_data_dd.
         # -------------
-        self.rx_test_data_dd = Instance("test_data_dd",
+        self.rx_test_data_dd = VHDLInstance(platform, "test_data_dd",
+            files = ["gateware/LimeDFB/lms7002/src/test_data_dd.vhd"],
+
             # Clk/Reset.
             i_clk       = ClockSignal("lms_rx"),
             i_reset_n   = self.rx_reset_n,
@@ -380,7 +397,9 @@ class LMS7002Top(LiteXModule):
 
         rx_cdc_sink_valid = Signal()
 
-        self.lms7002_rx = Instance("lms7002_rx",
+        self.lms7002_rx = VHDLInstance(platform, "lms7002_rx",
+            files = ["gateware/LimeDFB/lms7002/src/lms7002_rx.vhd"],
+
             # Parameters.
             p_g_IQ_WIDTH          = diq_width,
             p_g_M_AXIS_FIFO_WORDS = 16,
@@ -623,75 +642,6 @@ class LMS7002Top(LiteXModule):
             tx_unlocked = ~self.lms7002_clk.cycloneiv_pll.pll_lock[0]
         self.specials += AsyncResetSynchronizer(self.cd_lms_rx, ResetSignal("sys") | rx_unlocked)
         self.specials += AsyncResetSynchronizer(self.cd_lms_tx, ResetSignal("sys") | tx_unlocked)
-
-        # TX.
-        # ---
-
-        # LMS7002_TX
-        self.lms7002_tx_conv = add_vhd2v_converter(self.platform,
-            instance = self.lms7002_tx,
-            files    = ["gateware/LimeDFB/lms7002/src/lms7002_tx.vhd"],
-        )
-        # Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.lms7002_tx)
-
-        # LMS7002_TX
-        self.edge_delay_conv = add_vhd2v_converter(self.platform,
-            instance = self.edge_delay,
-            files    = ["gateware/LimeDFB/lms7002/src/edge_delay.vhd"],
-        )
-        # Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.edge_delay)
-
-        # TX test_data_dd.
-        self.tx_test_data_dd_conv = add_vhd2v_converter(self.platform,
-            instance = self.tx_test_data_dd,
-            files    = ["gateware/LimeDFB/lms7002/src/test_data_dd.vhd"],
-        )
-        # Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.tx_test_data_dd)
-
-        # txiq_tst_ptrn.
-        txiq_tst_ptrn_files = [
-            # "gateware/LimeDFB/lms7002/src/mini_txiq_tst_ptrn.vhd",
-            "gateware/LimeDFB/lms7002/src/txiq_tst_ptrn.vhd",
-            "gateware/LimeDFB/general/sync_reg.vhd",
-            "gateware/LimeDFB/general/bus_sync_reg.vhd",
-        ]
-
-        self.txiq_tst_ptrn_conv = add_vhd2v_converter(self.platform,
-            instance = self.txiq_tst_ptrn,
-            files    = txiq_tst_ptrn_files,
-        )
-        # Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.txiq_tst_ptrn)
-
-        # RX.
-        # ---
-
-        # Smpl CMP.
-        self.smpl_cmp_conv = add_vhd2v_converter(self.platform,
-            instance = self.smpl_cmp,
-            files    = ["gateware/LimeDFB/lms7002/src/smpl_cmp_xtrx.vhd"],
-        )
-        # Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.smpl_cmp)
-
-        # RX test_data_dd.
-        self.rx_test_data_dd_conv = add_vhd2v_converter(self.platform,
-            instance = self.rx_test_data_dd,
-            files    = ["gateware/LimeDFB/lms7002/src/test_data_dd.vhd"],
-        )
-        # Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.rx_test_data_dd)
-
-        # LMS7002RX.
-        self.lms7002_rx_conv = add_vhd2v_converter(self.platform,
-            instance = self.lms7002_rx,
-            files    = ["gateware/LimeDFB/lms7002/src/lms7002_rx.vhd"],
-        )
-        # Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.lms7002_rx)
 
 # LMS7002 Local Loopback ---------------------------------------------------------------------------
 

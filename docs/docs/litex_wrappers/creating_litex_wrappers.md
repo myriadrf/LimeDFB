@@ -23,7 +23,7 @@ Wrapping a VHDL/Verilog module in LiteX allows you to integrate custom hardware 
 
 * **I/O Buffers (optional)** - For bidirectional I/O (e.g., using ``IOBUF`` on Xilinx FPGAs).
 
-* **Include HDL sources**  - HDL files must be registered with the platform using ``platform.add_source()``.
+* **Include HDL sources**  - HDL files must be registered with the platform using ``platform.add_source()``. For VHDL modules, ``VHDLInstance`` creates the instance and adds its sources in one step (see [VHDL modules](#vhdl-modules)).
 
 ![litex_wrapper.svg](./litex_wrapper.svg)
 
@@ -127,6 +127,29 @@ To add hdl source ``platform.add_source()`` should be used:
 ```python
 platform.add_source("./gateware/LimeDFB/gpio_top/src/gpio_top.vhd")
 ```
+
+### VHDL modules
+
+Some toolchains do not support VHDL. ``VHDLInstance`` replaces both ``Instance(...)`` and ``platform.add_source()``: it adds the VHDL sources to the platform, or converts them to Verilog first when the toolchain needs it.
+
+```python
+from gateware.LimeDFB.general.vhdl_instance import VHDLInstance
+
+        self.gpio_top = VHDLInstance(platform, "gpio_top",
+            files = ["gateware/LimeDFB/gpio_top/src/gpio_top.vhd"],
+
+            # Assign generics
+            p_G_GPIO_WIDTH      = len(pads),
+            # Assign ports
+            i_GPIO_DIR          = self.GPIO_DIR,
+            # ....
+        )
+```
+
+* Assign it to an attribute of the ``LiteXModule`` as above. It is a submodule, so do not add it to ``self.specials``.
+* ``files`` lists the sources of the entity and of everything it depends on.
+* ``flatten_source`` (default ``True``) flattens the converted Verilog. Set it to ``False`` when flattening prevents RAM inference.
+* ``force_convert`` (default ``platform.vhd2v_force``) converts to Verilog even when the toolchain supports VHDL.
 
 ## 5. Complete example
 

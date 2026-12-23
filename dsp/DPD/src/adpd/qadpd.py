@@ -1,5 +1,6 @@
 
 from gateware.common import *
+from gateware.LimeDFB.general.vhdl_instance import VHDLInstance
 
 class QADPD(LiteXModule):
     def __init__(self, platform,
@@ -21,7 +22,12 @@ class QADPD(LiteXModule):
         self.reset_n = Signal(reset=1)
         self.reset_mem_n = Signal(reset=1)
 
-        self.qadpd_inst = Instance("QADPD",
+        self.qadpd_inst = VHDLInstance(platform, "QADPD",
+            files = [
+                "gateware/LimeDFB/dsp/DPD/src/adpd/QADPD.vhd",
+                "gateware/LimeDFB/dsp/DPD/src/adpd/adder.vhd",
+            ],
+
             # Generics
             p_n=n,
             p_m=m,
@@ -45,12 +51,3 @@ class QADPD(LiteXModule):
             i_spi_ctrl=self.spi_ctrl,
             i_spi_data=self.spi_data,
         )
-
-        self.qadpd_inst_conv = add_vhd2v_converter(platform,
-                                                        instance=self.qadpd_inst,
-                                                        files=[
-                                                            "gateware/LimeDFB/dsp/DPD/src/adpd/QADPD.vhd",
-                                                            "gateware/LimeDFB/dsp/DPD/src/adpd/adder.vhd",],
-                                                        )
-        # Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.qadpd_inst)

@@ -11,7 +11,7 @@ from litex.gen import *
 
 from litex.soc.interconnect.csr import *
 
-from gateware.common            import add_vhd2v_converter
+from gateware.LimeDFB.general.vhdl_instance import VHDLInstance
 
 # TST Top ------------------------------------------------------------------------------------------
 
@@ -39,7 +39,15 @@ class TstTop(LiteXModule):
         # Tst Clock Test (tst_top is a wrapper with specials records).
         # ------------------------------------------------------------
 
-        self.clock_test = Instance("clock_test",
+        self.clock_test = VHDLInstance(platform, "clock_test",
+            files = [
+                "gateware/LimeDFB/self_test/transition_count.vhd",
+                "gateware/LimeDFB/self_test/singl_clk_with_ref_test.vhd",
+                "gateware/LimeDFB/self_test/clk_with_ref_test.vhd",
+                "gateware/LimeDFB/self_test/clk_no_ref_test.vhd",
+                "gateware/LimeDFB/self_test/mini_clock_test.vhd",
+            ],
+
             # input ports
             i_FX3_clk            = fx3_clk,
             i_reset_n            = ~ResetSignal("sys"),
@@ -72,21 +80,6 @@ class TstTop(LiteXModule):
 
         if add_csr:
             self.add_csr()
-
-        clock_test_files = [
-            "gateware/LimeDFB/self_test/transition_count.vhd",
-            "gateware/LimeDFB/self_test/singl_clk_with_ref_test.vhd",
-            "gateware/LimeDFB/self_test/clk_with_ref_test.vhd",
-            "gateware/LimeDFB/self_test/clk_no_ref_test.vhd",
-            "gateware/LimeDFB/self_test/mini_clock_test.vhd",
-        ]
-
-        self.clock_test_conv = add_vhd2v_converter(self.platform,
-            instance = self.clock_test,
-            files    = clock_test_files,
-        )
-        # Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.clock_test)
 
     def add_csr(self):
         self._test_en          = CSRStorage(fields=[

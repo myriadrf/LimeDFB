@@ -6,7 +6,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import warnings
 
-from gateware.common import add_vhd2v_converter
+from gateware.LimeDFB.general.vhdl_instance import VHDLInstance
 from litex.soc.interconnect.csr import CSRStatus, CSRStorage
 from migen import *
 
@@ -86,7 +86,13 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
         phcfg_mode_sync  = Signal()
         cnt_ind_sync     = Signal(len(self.CLK_CTRL.CNT_IND.storage))
 
-        self.delay_ctrl_top = Instance("delay_ctrl_top",
+        self.delay_ctrl_top = VHDLInstance(platform, "delay_ctrl_top",
+            files = [
+                "gateware/LimeDFB/delayf_ctrl/delay_ctrl_fsm.vhd",
+                "gateware/LimeDFB/delayf_ctrl/delay_ctrl_top.vhd",
+                "gateware/LimeDFB/delayf_ctrl/delayf_ctrl.vhd",
+            ],
+
             # Clk/Reset.
             i_clk              = ClockSignal("lms_rx"),
             i_reset_n          = ~ResetSignal("lms_rx"),
@@ -214,21 +220,6 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
                 o_CFLAG     = inst4_cflag,
             ),
         ]
-
-        # Delay Ctrl.
-        if hasattr(self, "delay_ctrl_top"):
-            delay_ctrl_top_files = [
-                "gateware/LimeDFB/delayf_ctrl/delay_ctrl_fsm.vhd",
-                "gateware/LimeDFB/delayf_ctrl/delay_ctrl_top.vhd",
-                "gateware/LimeDFB/delayf_ctrl/delayf_ctrl.vhd",
-            ]
-
-            self.delay_ctrl_top_conv = add_vhd2v_converter(self.platform,
-                instance = self.delay_ctrl_top,
-                files    = delay_ctrl_top_files,
-            )
-            # Removed Instance to avoid multiple definition
-            self._fragment.specials.remove(self.delay_ctrl_top)
 
 class LMS7002CLK_Altera(LMS7002CLKBase):
     def __init__(self, platform, family, pads=None,

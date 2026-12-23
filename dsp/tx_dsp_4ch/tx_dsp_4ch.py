@@ -10,6 +10,7 @@ from litescope import LiteScopeAnalyzer
 from migen.genlib.cdc import MultiReg
 
 from gateware.common import *
+from gateware.LimeDFB.general.vhdl_instance import VHDLInstance
 from litex.soc.cores.spi import SPIMaster
 from litex.soc.interconnect.axi.axi_lite import axi_lite_to_simple
 
@@ -430,7 +431,42 @@ class TxDsp1Ch(LiteXModule):
         # ---------------------------------------------------------------------
         # VHDL instance
         # ---------------------------------------------------------------------
-        self.tx_dsp = Instance("tx_dsp",
+        self.tx_dsp = VHDLInstance(platform, "tx_dsp",
+            files = [
+                "gateware/LimeDFB/dsp/DPD/src/txchain/tx_dsp.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/txchain/bram_write.vhd",
+                "gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_cfr.vhd",
+                "gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_division.vhd",
+                "gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_fehf.vhd",
+                "gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_fircms.vhd",
+                "gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_gfirhf.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_hb1e.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_hb1o.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_hb1.vhd",
+                "gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_mem_package.vhd",
+                "gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_sqroot.vhd",
+                "gateware/LimeDFB/dsp/DPD/src/adpd/iqim_gain_corr.vhd",
+                "gateware/LimeDFB/dsp/DPD/src/spi/mcfg32wm_fsm.vhd",
+                "gateware/LimeDFB/dsp/DPD/src/spi/mcfg64wm_fsm.vhd",
+                "gateware/LimeDFB/dsp/DPD/src/spi/mcfg_components.vhd",
+                "gateware/LimeDFB/dsp/DPD/src/spi/txchaincfg.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/hb/add26.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/hb/bcla2.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/hb/bcla8.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/hb/clkdiv.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/hb/csdm26x4.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/hb/csec.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/hb/hb1d.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/hb/hb1e.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/hb/hb1o.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/hb/hb1.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/hb/hb2e.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/hb/hb2o.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/hb/hb2.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/hb/ta26.vhd",
+                #"gateware/LimeDFB/dsp/DPD/src/hb/tt.vhd",
+            ],
+
             # Generics
             p_TXCHAINCFG_START_ADDR = txchaincfg_start_addr,
             p_CFR0CFG_START_ADDR    = cfr0cfg_start_addr,
@@ -466,44 +502,3 @@ class TxDsp1Ch(LiteXModule):
             o_mem_start_write = self.mem_start_write,
             i_mem_full = self.mem_full,
         )
-
-        self.tx_dsp_conv = add_vhd2v_converter(self.platform,
-            instance = self.tx_dsp,
-            files    = [
-                "gateware/LimeDFB/dsp/DPD/src/txchain/tx_dsp.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/txchain/bram_write.vhd",
-                "gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_cfr.vhd",
-                "gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_division.vhd",
-                "gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_fehf.vhd",
-                "gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_fircms.vhd",
-                "gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_gfirhf.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_hb1e.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_hb1o.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_hb1.vhd",
-                "gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_mem_package.vhd",
-                "gateware/LimeDFB/dsp/DPD/src/cfr_nr/nr_sqroot.vhd",
-                "gateware/LimeDFB/dsp/DPD/src/adpd/iqim_gain_corr.vhd",
-                "gateware/LimeDFB/dsp/DPD/src/spi/mcfg32wm_fsm.vhd",
-                "gateware/LimeDFB/dsp/DPD/src/spi/mcfg64wm_fsm.vhd",
-                "gateware/LimeDFB/dsp/DPD/src/spi/mcfg_components.vhd",
-                "gateware/LimeDFB/dsp/DPD/src/spi/txchaincfg.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/hb/add26.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/hb/bcla2.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/hb/bcla8.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/hb/clkdiv.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/hb/csdm26x4.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/hb/csec.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/hb/hb1d.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/hb/hb1e.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/hb/hb1o.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/hb/hb1.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/hb/hb2e.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/hb/hb2o.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/hb/hb2.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/hb/ta26.vhd",
-                #"gateware/LimeDFB/dsp/DPD/src/hb/tt.vhd",
-            ],
-        )
-
-        # Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.tx_dsp)

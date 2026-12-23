@@ -6,7 +6,7 @@ from litex.gen import *
 from litex.soc.interconnect.csr import *
 import math
 
-from gateware.common import add_vhd2v_converter
+from gateware.LimeDFB.general.vhdl_instance import VHDLInstance
 
 
 #helper functions
@@ -239,7 +239,9 @@ class FX3(LiteXModule):
         ]
 
         # Slave FIFO 5b Instance -------------------------------------------------------------------
-        self.slaveFIFO5b = Instance("slaveFIFO5b",
+        self.slaveFIFO5b = VHDLInstance(platform, "slaveFIFO5b",
+            files = ["gateware/LimeDFB/FX3/src/slaveFIFO5b.vhd"],
+
             # Parameters
             p_num_of_sockets       = 4,
             p_data_width           = 32,
@@ -325,7 +327,9 @@ class FX3(LiteXModule):
 
         if with_source_1:
             # Packet Payload Extract Instance ----------------------------------------------------------
-            self.pct_payload_extrct = Instance("pct_payload_extrct",
+            self.pct_payload_extrct = VHDLInstance(platform, "pct_payload_extrct",
+                files = ["gateware/LimeDFB/FX3/src/pct_payload_extrct.vhd"],
+
                 # Parameters
                 p_data_w      = 32,
                 p_header_size = 16,
@@ -340,18 +344,3 @@ class FX3(LiteXModule):
                 o_pct_payload_valid = self._payload_extract_source_valid,
                 o_pct_payload_dest  = Open(),
             )
-
-            self.pct_payload_extrct_conv = add_vhd2v_converter(self.platform,
-                instance = self.pct_payload_extrct,
-                files    = ["gateware/LimeDFB/FX3/src/pct_payload_extrct.vhd"],
-            )
-            # Removed Instance to avoid multiple definition
-            self._fragment.specials.remove(self.pct_payload_extrct)
-
-        self.slaveFIFO5b_conv = add_vhd2v_converter(self.platform,
-            instance = self.slaveFIFO5b,
-            files    = ["gateware/LimeDFB/FX3/src/slaveFIFO5b.vhd"],
-        )
-        # Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.slaveFIFO5b)
-

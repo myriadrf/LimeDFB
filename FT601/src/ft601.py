@@ -16,15 +16,13 @@ from migen.fhdl.specials import Tristate
 
 from litex.build import tools
 
-from litex.build.vhd2v_converter import VHD2VConverter
-
 from litex.gen import *
 
 from litex.soc.interconnect.axi.axi_stream import AXIStreamInterface
 from litex.soc.interconnect                import stream
 from litex.soc.interconnect.csr            import *
 
-from gateware.common import add_vhd2v_converter
+from gateware.LimeDFB.general.vhdl_instance import VHDLInstance
 
 from gateware.LimeDFB.general.busy_delay import BusyDelay
 
@@ -230,7 +228,9 @@ class FT601(LiteXModule):
 
         # FTDI arbiter
         # ------------
-        self.ft601_arbiter = Instance("FT601_arb",
+        self.ft601_arbiter = VHDLInstance(platform, "FT601_arb",
+            files = ["gateware/LimeDFB/FT601/src/FT601_arb.vhd"],
+
             # Parameters
             p_FT_data_width     = FT_data_width,
             p_EP82_fifo_rwidth  = FIFORD_SIZE(EP82_wwidth, FT_data_width, EP82_wrusedw_width),
@@ -276,7 +276,9 @@ class FT601(LiteXModule):
 
         # FTDI fsm
         # --------
-        self.ft601 = Instance("FT601",
+        self.ft601 = VHDLInstance(platform, "FT601",
+            files = ["gateware/LimeDFB/FT601/src/FT601.vhd"],
+
             # Parameters
             p_FT_data_width = FT_data_width,
             p_FT_be_width   = FT_be_width,
@@ -428,15 +430,3 @@ class FT601(LiteXModule):
         self.specials += MultiReg(ep03_overflow, self._fifo_status.fields.ep03_overflow)
 
         self.comb += self.EP83_conv.source.ready.eq(self.EP83_fifo_status.busy_in)
-
-        self.ft601_arbiter_conv = add_vhd2v_converter(self.platform,
-            instance = self.ft601_arbiter,
-            files    = ["gateware/LimeDFB/FT601/src/FT601_arb.vhd"],
-        )
-        self._fragment.specials.remove(self.ft601_arbiter)
-
-        self.ft601_conv = add_vhd2v_converter(self.platform,
-            instance = self.ft601,
-            files    = ["gateware/LimeDFB/FT601/src/FT601.vhd"],
-        )
-        self._fragment.specials.remove(self.ft601)

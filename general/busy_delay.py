@@ -9,7 +9,7 @@ from migen import *
 
 from litex.gen import *
 
-from gateware.common import add_vhd2v_converter
+from gateware.LimeDFB.general.vhdl_instance import VHDLInstance
 
 # Busy Delay ---------------------------------------------------------------------------------------
 
@@ -29,7 +29,9 @@ class BusyDelay(LiteXModule):
         # busy_delay instance.
         # -------------------------
 
-        self.busy_delay = Instance("busy_delay",
+        self.busy_delay = VHDLInstance(platform, "busy_delay",
+            files = ["gateware/LimeDFB/general/busy_delay.vhd"],
+
             # Parameters
             p_clock_period = clock_period,
             p_delay_time   = delay_time,
@@ -42,8 +44,3 @@ class BusyDelay(LiteXModule):
             i_busy_in      = self.busy_in,
             o_busy_out     = self.busy_out,
         )
-
-        files                = ["gateware/LimeDFB/general/busy_delay.vhd"]
-        self.busy_delay_conv = add_vhd2v_converter(self.platform, self.busy_delay, files)
-        # Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.busy_delay)

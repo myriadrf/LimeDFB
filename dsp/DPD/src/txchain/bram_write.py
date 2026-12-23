@@ -1,4 +1,5 @@
 from gateware.common import *
+from gateware.LimeDFB.general.vhdl_instance import VHDLInstance
 
 
 class BRAMWrite(LiteXModule):
@@ -26,7 +27,9 @@ class BRAMWrite(LiteXModule):
         self.addrb = Signal(addr_width)
         self.doutb = Signal(data_width)
 
-        self.bram_write_inst = Instance("bram_write",
+        self.bram_write_inst = VHDLInstance(platform, "bram_write",
+            files = ["gateware/LimeDFB/dsp/DPD/src/txchain/bram_write.vhd"],
+
             # Generics
             p_DATA_WIDTH=data_width,
             p_ADDR_WIDTH=addr_width,
@@ -51,14 +54,3 @@ class BRAMWrite(LiteXModule):
             o_addrb=self.addrb,
             o_doutb=self.doutb,
         )
-
-        self.bram_write_inst_conv = add_vhd2v_converter(
-            platform,
-            instance=self.bram_write_inst,
-            files=[
-                "gateware/LimeDFB/dsp/DPD/src/txchain/bram_write.vhd",
-            ],
-        )
-
-        # Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.bram_write_inst)

@@ -46,6 +46,7 @@ from litex.soc.interconnect.csr            import CSRStatus, CSRStorage, CSRFiel
 from litex.soc.interconnect                import stream
 
 from gateware.common import *
+from gateware.LimeDFB.general.vhdl_instance import VHDLInstance
 
 # TX Path Top --------------------------------------------------------------------------------------
 
@@ -251,7 +252,16 @@ class TXPathTop(LiteXModule):
         self.txpct_fifo_debug_payload_used = Signal(math.ceil(math.log2(PCT_MAX_SIZE//16))+1)
         self.txpct_fifo_debug_payload_will_fit = Signal()
 
-        self.lime_txpct_fifo = Instance("lime_txpct_fifo",
+        self.lime_txpct_fifo = VHDLInstance(platform, "lime_txpct_fifo",
+            files = [
+                "gateware/LimeDFB/lime_txpct_fifo/src/lime_txpct_fifo.vhd",
+                "gateware/LimeDFB/simple_dual_port_ram/src/simple_dual_port_ram.vhd",
+            ],
+            # Keep GHDL's hierarchical output: the yosys flatten/proc/write_verilog pass splits
+            # the payload RAM write enable into one enable per bit, and yosys then maps the RAM
+            # 1 bit wide on ECP5 (2048 x 128: 128 DP16KD instead of 15).
+            flatten_source = False,
+
             # Parameters.
             p_g_MAX_FIFO_WORDS  = PCT_MAX_SIZE//16,
             p_g_MAX_PACKETS     = BUFF_COUNT,
@@ -280,19 +290,6 @@ class TXPathTop(LiteXModule):
             o_debug_payload_used     = self.txpct_fifo_debug_payload_used,
             o_debug_payload_will_fit = self.txpct_fifo_debug_payload_will_fit
         )
-
-        self.lime_txpct_fifo_conv = add_vhd2v_converter(self.platform,
-            instance = self.lime_txpct_fifo,
-            files    = ["gateware/LimeDFB/lime_txpct_fifo/src/lime_txpct_fifo.vhd",
-                        "gateware/LimeDFB/simple_dual_port_ram/src/simple_dual_port_ram.vhd"],
-            # Keep GHDL's hierarchical output: the yosys flatten/proc/write_verilog pass splits
-            # the payload RAM write enable into one enable per bit, and yosys then maps the RAM
-            # 1 bit wide on ECP5 (2048 x 128: 128 DP16KD instead of 15).
-            flatten_source = False,
-        )
-        # Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.lime_txpct_fifo)
-
 
         self.comb += data_pad_tlast.eq(0)
 
@@ -329,7 +326,9 @@ class TXPathTop(LiteXModule):
 
 
         # Pad 12 bit samples to 16 bit samples, bypass logic if no padding is needed
-        self.sample_padder = Instance("sample_padder",
+        self.sample_padder = VHDLInstance(platform, "sample_padder",
+            files = ["gateware/LimeDFB/tx_path_top/src/sample_padder.vhd"],
+
             # Clk/Reset.
             i_CLK           = ClockSignal(m_clk_domain), # m_axis_domain
             i_RESET_N       = ext_reset_n_m,             # Unconnected for XTRX
@@ -350,7 +349,9 @@ class TXPathTop(LiteXModule):
             i_BYPASS        = unpack_bypass,
         )
         if not output4channels:
-            self.sample_unpack = Instance("SAMPLE_UNPACK",
+            self.sample_unpack = VHDLInstance(platform, "SAMPLE_UNPACK",
+                files = ["gateware/LimeDFB/tx_path_top/src/sample_unpack.vhd"],
+
                 # Clk/Reset.
                 i_RESET_N       = ext_reset_n_m,             # Unconnected for XTRX
                 i_AXIS_ACLK     = ClockSignal(m_clk_domain), # m_axis_domain
@@ -417,21 +418,6 @@ class TXPathTop(LiteXModule):
             self.source.last.eq(0),
         ]
 
-
-        self.sample_padder_conv = add_vhd2v_converter(self.platform,
-            instance = self.sample_padder,
-            files    = ["gateware/LimeDFB/tx_path_top/src/sample_padder.vhd"],
-        )
-        # Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.sample_padder)
-
-        if not output4channels:
-            self.sample_unpack_conv = add_vhd2v_converter(self.platform,
-                instance = self.sample_unpack,
-                files    = ["gateware/LimeDFB/tx_path_top/src/sample_unpack.vhd"],
-            )
-            # Removed Instance to avoid multiple definition
-            self._fragment.specials.remove(self.sample_unpack)
 
         # Signal lists for debugging
         self.flow_control_signals = SimpleNamespace()

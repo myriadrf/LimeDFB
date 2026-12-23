@@ -18,6 +18,7 @@ from litex.soc.interconnect.csr            import CSRStatus, CSRStorage, CSRFiel
 from litex.soc.interconnect                import stream
 
 from gateware.common import *
+from gateware.LimeDFB.general.vhdl_instance import VHDLInstance
 
 # RX Path Top --------------------------------------------------------------------------------------
 
@@ -427,7 +428,9 @@ class SampleCounter64(LiteXModule):
         self.ld_val  = Signal(64)
         self.count_o = Signal(64)
 
-        vhdl_inst = Instance("counter64",
+        self.counter64 = VHDLInstance(platform, "counter64",
+            files = ["gateware/LimeDFB/rx_path_top/src/counter64.vhd"],
+
             i_clk     = ClockSignal(),
             i_rst     = self.rst,
             i_inc_en  = self.inc_en,
@@ -436,14 +439,6 @@ class SampleCounter64(LiteXModule):
             i_ld_val  = self.ld_val,
             o_count_o = self.count_o,
         )
-
-        self.specials += vhdl_inst
-        self.counter64_conv = add_vhd2v_converter(platform,
-            instance=vhdl_inst,
-            files=["gateware/LimeDFB/rx_path_top/src/counter64.vhd"],
-        )
-        self._fragment.specials.remove(vhdl_inst)
-
 
 # ---------------------------------------------------------------------------------
 #  Helper Class: TimestampMixer
@@ -555,37 +550,31 @@ class ChannelCombiner(LiteXModule):
         self.s_clk_rst_n            = s_clk_rst_n
         self.s_clk_ch_en            = s_clk_ch_en
 
-        self.axis_chnl_combiner = Instance("axis_chnl_combiner",
-                                           # Clk/Reset.
-                                           i_aclk                  =ClockSignal(),  # S_AXIS_IQSMPLS_ACLK
-                                           i_aresetn               =self.s_clk_rst_n,  # S_AXIS_IQSMPLS_ARESETN
-                                           # AXI Stream Slave
-                                           i_s_axis_tvalid         =self.sink.valid,
-                                           o_s_axis_tready         =self.sink.ready,
-                                           i_s_axis_tdata          =self.sink.data,
-                                           i_s_axis_tkeep          =self.sink.keep,
-                                           i_s_axis_tuser          =self.s_clk_ch_en,
-                                           i_s_axis_tlast          =self.sink.last,
-                                           # AXI Stream Master
-                                           o_m_axis_tvalid         =self.source.valid,
-                                           i_m_axis_tready         =self.source.ready,
-                                           o_m_axis_tdata          =self.source.data,
-                                           o_m_axis_tkeep          =self.source.keep,
-                                           o_m_axis_tlast          =self.source.last,
-                                           o_debug_write_pointer   =self.debug_write_pointer,
-                                           o_debug_read_pointer    =self.debug_read_pointer,
-                                           o_debug_wrusedw         =self.debug_wrusedw,
-                                           o_debug_pipeline_en     =self.debug_pipeline_en,
-                                           )
+        self.axis_chnl_combiner = VHDLInstance(platform, "axis_chnl_combiner",
+            files = ["gateware/LimeDFB/rx_path_top/src/axis_chnl_combiner.vhd"],
+            flatten_source = False,
 
-        self.axis_chnl_combiner_conv = add_vhd2v_converter(self.platform,
-                                                           instance=self.axis_chnl_combiner,
-                                                           flatten_source=False,
-                                                           files=[
-                                                               "gateware/LimeDFB/rx_path_top/src/axis_chnl_combiner.vhd"],
-                                                           )
-        ## Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.axis_chnl_combiner)
+            # Clk/Reset.
+            i_aclk                  =ClockSignal(),  # S_AXIS_IQSMPLS_ACLK
+            i_aresetn               =self.s_clk_rst_n,  # S_AXIS_IQSMPLS_ARESETN
+            # AXI Stream Slave
+            i_s_axis_tvalid         =self.sink.valid,
+            o_s_axis_tready         =self.sink.ready,
+            i_s_axis_tdata          =self.sink.data,
+            i_s_axis_tkeep          =self.sink.keep,
+            i_s_axis_tuser          =self.s_clk_ch_en,
+            i_s_axis_tlast          =self.sink.last,
+            # AXI Stream Master
+            o_m_axis_tvalid         =self.source.valid,
+            i_m_axis_tready         =self.source.ready,
+            o_m_axis_tdata          =self.source.data,
+            o_m_axis_tkeep          =self.source.keep,
+            o_m_axis_tlast          =self.source.last,
+            o_debug_write_pointer   =self.debug_write_pointer,
+            o_debug_read_pointer    =self.debug_read_pointer,
+            o_debug_wrusedw         =self.debug_wrusedw,
+            o_debug_pipeline_en     =self.debug_pipeline_en,
+        )
 
 # ---------------------------------------------------------------------------------
 #  Helper Class: BitwidthSelector
@@ -748,44 +737,37 @@ class Data2PacketsFSM(LiteXModule):
 
         # --- VHDL Instance ---
         # sink_fifo.source ->  DATA2PACKETS_FSM -> source_fifo.sink
-        vhdl_inst = Instance("DATA2PACKETS_FSM",
-                             # Clk/Reset.
-                             # ClockSignal() will be mapped by ClockDomainsRenamer
-                             i_ACLK=ClockSignal(),
-                             i_ARESET_N=rst_n,
+        self.data2packets_fsm = VHDLInstance(platform, "DATA2PACKETS_FSM",
+            files = ["gateware/LimeDFB/rx_path_top/src/data2packets_fsm.vhd"],
 
-                             # Header & Size Inputs
-                             i_PCT_SIZE=pkt_size,
-                             i_PCT_HDR_0=pct_hdr_0,
-                             i_PCT_HDR_1=pct_hdr_1,
+            # Clk/Reset.
+            # ClockSignal() will be mapped by ClockDomainsRenamer
+            i_ACLK=ClockSignal(),
+            i_ARESET_N=rst_n,
 
-                             # AXIS Slave (connects to self.sink)
-                             i_S_AXIS_TVALID=self.sink.valid,
-                             o_S_AXIS_TREADY=self.sink.ready,
-                             i_S_AXIS_TDATA=self.sink.data,
-                             i_S_AXIS_TLAST=self.sink.last,
+            # Header & Size Inputs
+            i_PCT_SIZE=pkt_size,
+            i_PCT_HDR_0=pct_hdr_0,
+            i_PCT_HDR_1=pct_hdr_1,
 
-                             # AXIS Master (connects to self.source)
-                             o_M_AXIS_TVALID=self.source_fifo.sink.valid,
-                             i_M_AXIS_TREADY=self.source_fifo.sink.ready,
-                             o_M_AXIS_TDATA=self.source_fifo.sink.data,
-                             o_M_AXIS_TLAST=self.source_fifo.sink.last,
+            # AXIS Slave (connects to self.sink)
+            i_S_AXIS_TVALID=self.sink.valid,
+            o_S_AXIS_TREADY=self.sink.ready,
+            i_S_AXIS_TDATA=self.sink.data,
+            i_S_AXIS_TLAST=self.sink.last,
 
-                             # Data Count Output
-                             i_WR_DATA_COUNT_AXIS=self.source_fifo.level,
+            # AXIS Master (connects to self.source)
+            o_M_AXIS_TVALID=self.source_fifo.sink.valid,
+            i_M_AXIS_TREADY=self.source_fifo.sink.ready,
+            o_M_AXIS_TDATA=self.source_fifo.sink.data,
+            o_M_AXIS_TLAST=self.source_fifo.sink.last,
 
-                             # Debug Outputs
-                             o_DBG_DROP_SAMPLES=self.drop_samples,
-                             o_DBG_WR_HEADER=self.wr_header,
-                             o_DBG_STATE=self.state,
-                             o_DBG_WR_CNT=self.wr_cnt,
-                             )
+            # Data Count Output
+            i_WR_DATA_COUNT_AXIS=self.source_fifo.level,
 
-        # --- VHDL Converter Setup ---
-        self.specials += vhdl_inst
-        self.data2packets_fsm_conv = add_vhd2v_converter(platform,
-                                                         instance=vhdl_inst,
-                                                         files=[
-                                                             "gateware/LimeDFB/rx_path_top/src/data2packets_fsm.vhd"]
-                                                         )
-        self._fragment.specials.remove(vhdl_inst)
+            # Debug Outputs
+            o_DBG_DROP_SAMPLES=self.drop_samples,
+            o_DBG_WR_HEADER=self.wr_header,
+            o_DBG_STATE=self.state,
+            o_DBG_WR_CNT=self.wr_cnt,
+        )

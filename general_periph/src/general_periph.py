@@ -11,7 +11,7 @@ from litex.gen import *
 
 from litex.soc.interconnect.csr import *
 
-from gateware.common import add_vhd2v_converter
+from gateware.LimeDFB.general.vhdl_instance import VHDLInstance
 
 # General Periph Top -------------------------------------------------------------------------------
 
@@ -81,7 +81,20 @@ class GeneralPeriphTop(LiteXModule):
 
         # General_periph_top wrapper (required due to record).
         # ----------------------------------------------------
-        self.general_periph = Instance("general_periph_top_wrapper",
+        self.general_periph = VHDLInstance(platform, "general_periph_top_wrapper",
+            files = [
+                "gateware/LimeDFB/general/alive.vhd",
+                "gateware/LimeDFB/general/FPGA_LED_cntrl.vhd",
+                "gateware/LimeDFB/general/FPGA_LED2_ctrl.vhd",
+                "gateware/LimeDFB/general/FX3_LED_ctrl.vhd",
+                "gateware/LimeDFB/general/gpio_ctrl_top.vhd",
+                "gateware/LimeDFB/general/gpio_ctrl.vhd",
+                "gateware/LimeDFB/general/general_pkg.vhd",
+                "gateware/LimeDFB/general_periph/src/general_periph_top.vhd",
+                "gateware/LimeDFB/general_periph/src/general_periph_top_wrapper.vhd",
+                "gateware/LimeDFB/general_periph/src/periphcfg_pkg.vhd",
+            ],
+
             # Parameters
             p_N_GPIO               = N_GPIO,
 
@@ -137,26 +150,6 @@ class GeneralPeriphTop(LiteXModule):
             i_fan_sens_in          = platform.request("LM75_OS"),
             o_fan_ctrl_out         = platform.request("FAN_CTRL"),
         )
-
-        general_periph_files = [
-            "gateware/LimeDFB/general/alive.vhd",
-            "gateware/LimeDFB/general/FPGA_LED_cntrl.vhd",
-            "gateware/LimeDFB/general/FPGA_LED2_ctrl.vhd",
-            "gateware/LimeDFB/general/FX3_LED_ctrl.vhd",
-            "gateware/LimeDFB/general/gpio_ctrl_top.vhd",
-            "gateware/LimeDFB/general/gpio_ctrl.vhd",
-            "gateware/LimeDFB/general/general_pkg.vhd",
-            "gateware/LimeDFB/general_periph/src/general_periph_top.vhd",
-            "gateware/LimeDFB/general_periph/src/general_periph_top_wrapper.vhd",
-            "gateware/LimeDFB/general_periph/src/periphcfg_pkg.vhd",
-        ]
-
-        self.general_periph_conv = add_vhd2v_converter(self.platform,
-            instance = self.general_periph,
-            files    = general_periph_files,
-        )
-        # Removed Instance to avoid multiple definition
-        self._fragment.specials.remove(self.general_periph)
 
         if add_csr:
             self.add_csr(platform)
