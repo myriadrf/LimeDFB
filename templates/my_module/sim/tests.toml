@@ -1,26 +1,14 @@
 # ----------------------------------------------------------------------------
 # Simulation manifest for my_module.
-# Read by tools/sim/limedfb_sim.py. Paths are relative to this file.
+# Read by tools/sim/limedfb_sim.py.
+#
+# Source files are not listed here: the runner reads ../file_list.tcl
+# (SYNTH_SRC, SIM_SRC, DEP_FILES and the SYNTH_SRC of each DEP_MODULES entry).
 # ----------------------------------------------------------------------------
 
 [module]
 name = "my_module"
-
-# Synthesizable sources of this module. Order does not matter; GHDL resolves
-# dependencies. Keep this in sync with SYNTH_SRC in ../file_list.tcl.
-sources = [
-   "../src/my_module.vhd",
-]
-
-# Testbenches, models and other simulation-only VHDL.
-# tools/sim/vhdl/limedfb_tb_pkg.vhd is always added by the runner.
-tb_sources = [
-   "../tb/my_module_tb.vhd",
-]
-
-# Other LimeDFB modules this one needs, as paths from the repository root.
-# Their `sources` are compiled in as well, e.g. deps = ["cdc"].
-deps = []
+# Optional: std = "08", ghdl_flags = ["-frelaxed"], stop_time = "10 ms"
 
 # ----------------------------------------------------------------------------
 # Test runs. Each [[test]] elaborates `top` with the given generics.

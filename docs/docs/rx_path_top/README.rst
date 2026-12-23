@@ -173,3 +173,132 @@ This timing diagram can be used as a reference to get familiar with module behav
        tick:0,
        every:2
      }}
+
+Verification
+------------
+
+Self-checking testbenches in ``rx_path_top/tb/``, one per VHDL entity. Tests
+are grouped by testbench; the report shows module > testbench > test. The
+LiteX parts of the RX path (``BitwidthSelector``, endpoint buffers, ``ep_conv``,
+``source_ep_cdc``) are not covered here; they belong to LimeSDR_GW tests.
+
+axis_chnl_combiner
+^^^^^^^^^^^^^^^^^^
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Test
+     - What it checks
+   * - mask_0 ... mask_15
+     - Each fixed channel mask: packed output against a sample FIFO model,
+       one input beat accepted every clock
+   * - random
+     - Random mask per beat (all 16 masks seen), random input gaps
+   * - stalls, stalls_seed2
+     - As above plus random m_axis_tready low: no loss, duplication or
+       reordering, output held stable while stalled, no overflow of the
+       16-sample buffer
+   * - mid_reset
+     - Reset in the middle of traffic: outputs cleared, stream restarts cleanly
+
+counter64
+^^^^^^^^^
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Test
+     - What it checks
+   * - default
+     - 64-bit counter, as used in LimeSDR_GW, against a reference model:
+       random increments (0, 1, max, random), carry from the low half, loads
+       next to the low-half and full wrap point, reset
+   * - outreg
+     - Same with g_ADD_OUTREG = true (output one increment behind)
+
+data2packets_fsm
+^^^^^^^^^^^^^^^^
+
+Packet sizes are in 128-bit words, header included. ``12bit`` and ``16bit``
+select the input frame length (3 words or 1 word per ``S_AXIS_TLAST``).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Test
+     - What it checks
+   * - size256_16bit, size256_12bit
+     - 4096-byte packets: header, payload length, M_AXIS_TLAST, header
+       sample number = first payload sample, every input word delivered once
+       and in order, no drops while the output FIFO is read every clock
+   * - size256_12bit_overflow, size256_16bit_overflow,
+       size15_12bit_overflow
+     - Output FIFO read slower than the input rate: the FSM drops whole frames
+       and never writes into a full FIFO
+   * - size256_12bit_stalls
+     - Output FIFO reading stops for long random periods
+   * - size_min_3, size_max_511
+     - Smallest and largest working packet size (3 and 511 words)
+   * - mid_reset
+     - Reset in the middle of a packet
+   * - size_2
+     - Skipped, known bug: with PCT_SIZE = 2 the FSM writes two payload
+       words and loses the next input word. Packet sizes below 48 bytes
+       (PCT_SIZE < 3) are not supported.
+
+rx_path_top (sample counters)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Test
+     - What it checks
+   * - same_clock, fast_s_clk, slow_s_clk
+     - Counters SMPL_NR_OUT and bp_sample_nr_counter: clear, load,
+       increment, 12-bit / 16-bit and channel-enable increments, asynchronous
+       resets, with equal, faster and slower S_AXIS_IQSMPLS_ACLK
+
+iq_stream_combiner
+^^^^^^^^^^^^^^^^^^
+
+Not used by LimeSDR_GW.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Test
+     - What it checks
+   * - keep_ff, keep_0f, keep_f0
+     - Each TKEEP mode: 64-bit words passed through, or 32-bit halves
+       paired into 64-bit words
+
+Limitations
+^^^^^^^^^^^
+
+Found by the testbenches:
+
+- ``data2packets_fsm`` ignores ``M_AXIS_TREADY`` while writing a packet. It
+  relies on ``WR_DATA_COUNT_AXIS`` and the 512-word output FIFO to have space
+  for the whole packet.
+- ``iq_stream_combiner`` has no back-pressure: ``M_AXIS_TREADY`` must stay
+  ``'1'``, and the last word of a burst is output only when more input arrives.
+
+Run:
+
+.. code-block:: bash
+
+   rx_path_top/sim/run.sh                        # all tests
+   rx_path_top/sim/run.sh -t 'data2packets_fsm/*'  # one testbench
+
+Dependencies
+------------
+No other LimeDFB modules. The LiteX wrapper ``rx_path_top.py`` uses LiteX
+stream components (``stream.Gearbox``, ``stream.SyncFIFO``,
+``stream.AsyncFIFO``, ``stream.Converter``).

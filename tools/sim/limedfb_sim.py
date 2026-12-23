@@ -4,23 +4,33 @@
 Discovers every ``<module>/sim/tests.toml`` in the repository, compiles the
 module with GHDL, runs each listed test and writes a report.
 
+Source files come from the module's ``file_list.tcl`` (the same file Vivado
+uses), read with tclsh: SYNTH_SRC, SIM_SRC, DEP_FILES, and SYNTH_SRC and
+DEP_FILES of every DEP_MODULES entry (recursively). tests.toml only lists the
+test runs.
+
 Examples (from the repository root):
     ./run_tests.sh                       # every module
     ./run_tests.sh cdc rx_path_top       # selected modules (name or path)
     ./run_tests.sh -t 'width_*'          # tests matching a glob
+    ./run_tests.sh -t 'counter64/*'      # every test of one group
     ./run_tests.sh --list                # list tests, run nothing
     templates/my_module/sim/run.sh --wave
 
 Reports are written to build/sim/:
     results.xml   JUnit XML (for CI dashboards)
-    summary.md    Markdown table with the status of every test
-    <module>/     compile log, one log per test, optional waveforms
+    summary.md    Markdown report: module > group > test, one level per tab
+    <module>/     compile log, <group>/<test>.log, optional waveforms
+
+Tests are grouped by testbench: the group is the test's ``group`` key in
+tests.toml, or its ``top`` entity without the ``_tb`` suffix. A group may
+contain "/" for deeper levels.
 
 A test passes only if the simulator exits with status 0, the testbench
 printed "LIMEDFB_TB: PASSED" (limedfb_tb_pkg.tb_finish) and no error or
 failure severity message was reported.
 
-Only the Python standard library is needed (Python 3.11+ for tomllib).
+Needs ghdl, tclsh and Python 3.11+ (standard library only).
 """
 
 from __future__ import annotations
@@ -50,7 +60,10 @@ except ModuleNotFoundError:  # Python < 3.11
 TOOLS_DIR = Path(__file__).resolve().parent
 ROOT = TOOLS_DIR.parent.parent
 TB_PKG = TOOLS_DIR / "vhdl" / "limedfb_tb_pkg.vhd"
+READ_FILE_LIST = TOOLS_DIR / "read_file_list.tcl"
 MANIFEST = Path("sim") / "tests.toml"
+FILE_LIST = "file_list.tcl"
+FILE_LIST_VARS = ("SYNTH_SRC", "SIM_SRC", "DEP_MODULES", "DEP_FILES", "IP")
 SKIP_DIRS = {".git", "build", "venv", "_build", "node_modules", "__pycache__"}
 
 PASS_MARKER = "LIMEDFB_TB: PASSED"
@@ -79,6 +92,11 @@ class Test:
     stop_time: str = DEFAULT_STOP_TIME
     timeout_s: int = DEFAULT_TIMEOUT_S
     skip: str | None = None
+    group: str = ""
+
+    @property
+    def id(self) -> str:
+        return f"{self.group}/{self.name}" if self.group else self.name
 
 
 @dataclass
@@ -87,9 +105,6 @@ class Module:
     rel: str         # path relative to repository root, used as the id
     name: str
     std: str
-    sources: list[Path]
-    tb_sources: list[Path]
-    deps: list[str]
     ghdl_flags: list[str]
     tests: list[Test]
 
@@ -97,6 +112,7 @@ class Module:
 @dataclass
 class Result:
     module: str
+    group: str
     test: str
     status: str      # PASS, FAIL, SKIP
     reason: str = ""
@@ -117,13 +133,28 @@ def discover(root: Path) -> list[Path]:
     return found
 
 
+def default_group(top: str) -> str:
+    """Testbench entity name without the _tb suffix."""
+    return top[:-3] if top.lower().endswith("_tb") else top
+
+
+def test_selected(t: Test, test_glob: str | None) -> bool:
+    """-t GLOB matches the test name, group/name or the group."""
+    if not test_glob:
+        return True
+    return any(fnmatch.fnmatch(x, test_glob) for x in (t.name, t.id, t.group))
+
+
 def load_module(mod_dir: Path) -> Module:
     manifest = mod_dir / MANIFEST
     with open(manifest, "rb") as f:
         data = tomllib.load(f)
-    base = manifest.parent
     meta = data.get("module", {})
     rel = mod_dir.relative_to(ROOT).as_posix()
+    moved = [k for k in ("sources", "tb_sources", "deps") if k in meta]
+    if moved:
+        raise ValueError(f"{manifest}: {', '.join(moved)} moved to ../{FILE_LIST} "
+                         "(SYNTH_SRC, SIM_SRC, DEP_MODULES); remove them from tests.toml")
 
     tests = []
     for t in data.get("test", []):
@@ -135,10 +166,11 @@ def load_module(mod_dir: Path) -> Module:
                 stop_time=t.get("stop_time", meta.get("stop_time", DEFAULT_STOP_TIME)),
                 timeout_s=int(t.get("timeout_s", DEFAULT_TIMEOUT_S)),
                 skip=t.get("skip"),
+                group=str(t.get("group", default_group(t["top"]))).strip("/"),
             ))
         except KeyError as e:
             raise ValueError(f"{manifest}: [[test]] is missing {e}") from None
-    names = [t.name for t in tests]
+    names = [t.id for t in tests]
     dupes = {n for n in names if names.count(n) > 1}
     if dupes:
         raise ValueError(f"{manifest}: duplicate test names {sorted(dupes)}")
@@ -148,27 +180,55 @@ def load_module(mod_dir: Path) -> Module:
         rel=rel,
         name=meta.get("name", mod_dir.name),
         std=str(meta.get("std", "08")),
-        sources=[(base / s).resolve() for s in meta.get("sources", [])],
-        tb_sources=[(base / s).resolve() for s in meta.get("tb_sources", [])],
-        deps=list(meta.get("deps", [])),
         ghdl_flags=list(meta.get("ghdl_flags", [])),
         tests=tests,
     )
 
 
-def dep_sources(mod: Module, seen: set[str] | None = None) -> list[Path]:
-    """Synthesis sources of all (transitive) dependencies."""
+def read_file_list(mod_dir: Path) -> dict[str, list[str]]:
+    """Lists set by <mod_dir>/file_list.tcl, evaluated by tclsh."""
+    fl = mod_dir / FILE_LIST
+    if not fl.is_file():
+        raise ValueError(f"{fl.relative_to(ROOT)} not found")
+    try:
+        p = subprocess.run(["tclsh", str(READ_FILE_LIST), str(fl)], cwd=mod_dir,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           text=True, timeout=60)
+    except FileNotFoundError:
+        raise ValueError("tclsh not found. Install with: sudo apt install tcl") from None
+    lines = p.stdout.splitlines()
+    if p.returncode != 0 or "LIMEDFB_FILE_LIST" not in lines:
+        raise ValueError(f"tclsh could not read {fl.relative_to(ROOT)}:\n{p.stdout.strip()}")
+    lists: dict[str, list[str]] = {v: [] for v in FILE_LIST_VARS}
+    for line in lines[lines.index("LIMEDFB_FILE_LIST") + 1:]:
+        var, _, entry = line.partition("\t")
+        if var in lists and entry:
+            lists[var].append(entry)
+    return lists
+
+
+def module_sources(mod_dir: Path, seen: set[Path] | None = None, with_sim: bool = True) -> list[Path]:
+    """VHDL files to compile for a module, from file_list.tcl.
+
+    The module itself contributes SYNTH_SRC, DEP_FILES and SIM_SRC.
+    Each DEP_MODULES entry (a path relative to the module's parent folder,
+    as in add_module.tcl) contributes its SYNTH_SRC and DEP_FILES, and those
+    of its own dependencies. IP entries are Vivado scripts and are ignored.
+    """
     seen = set() if seen is None else seen
+    seen.add(mod_dir.resolve())
+    lists = read_file_list(mod_dir)
     files: list[Path] = []
-    for dep in mod.deps:
-        if dep in seen:
+    for dep in lists["DEP_MODULES"]:
+        dep_dir = (mod_dir.parent / dep).resolve()
+        if dep_dir in seen:
             continue
-        seen.add(dep)
-        dep_dir = ROOT / dep
-        if not (dep_dir / MANIFEST).is_file():
-            raise ValueError(f"{mod.rel}: dependency '{dep}' has no {MANIFEST}")
-        dmod = load_module(dep_dir)
-        files += dep_sources(dmod, seen) + dmod.sources
+        if not dep_dir.is_dir():
+            raise ValueError(f"{mod_dir.relative_to(ROOT)}/{FILE_LIST}: "
+                             f"DEP_MODULES entry '{dep}' not found ({dep_dir})")
+        files += module_sources(dep_dir, seen, with_sim=False)
+    names = ["DEP_FILES", "SYNTH_SRC"] + (["SIM_SRC"] if with_sim else [])
+    files += [(mod_dir / f).resolve() for n in names for f in lists[n]]
     return files
 
 
@@ -220,7 +280,14 @@ def evaluate(rc: int, out: str) -> str:
 
 
 def run_module(mod: Module, test_glob: str | None, wave: bool, build: Path) -> list[Result]:
-    selected = [t for t in mod.tests if not test_glob or fnmatch.fnmatch(t.name, test_glob)]
+    """Run the selected tests; results keep the order of tests.toml."""
+    order = {t.id: i for i, t in enumerate(mod.tests)}
+    results = _run_module(mod, test_glob, wave, build)
+    return sorted(results, key=lambda r: order.get(f"{r.group}/{r.test}" if r.group else r.test, 0))
+
+
+def _run_module(mod: Module, test_glob: str | None, wave: bool, build: Path) -> list[Result]:
+    selected = [t for t in mod.tests if test_selected(t, test_glob)]
     results: list[Result] = []
     out_dir = build / mod.rel
     workdir = out_dir / "work"
@@ -229,21 +296,21 @@ def run_module(mod: Module, test_glob: str | None, wave: bool, build: Path) -> l
     workdir.mkdir(parents=True)
 
     runnable = [t for t in selected if not t.skip]
-    results += [Result(mod.rel, t.name, "SKIP", t.skip) for t in selected if t.skip]
+    results += [Result(mod.rel, t.group, t.name, "SKIP", t.skip) for t in selected if t.skip]
     if not runnable:
         return results
 
     def fail_all(reason: str, log_path: Path, output: str) -> list[Result]:
-        return results + [Result(mod.rel, t.name, "FAIL", reason, 0.0, log_path, output)
+        return results + [Result(mod.rel, t.group, t.name, "FAIL", reason, 0.0, log_path, output)
                           for t in runnable]
 
     # Compile -----------------------------------------------------------------
     compile_log = out_dir / "compile.log"
     try:
-        files = unique([TB_PKG, *dep_sources(mod), *mod.sources, *mod.tb_sources])
+        files = unique([TB_PKG, *module_sources(mod.path)])
     except ValueError as e:
         compile_log.write_text(str(e) + "\n")
-        return fail_all(f"manifest: {e}", compile_log, str(e))
+        return fail_all(f"file list: {str(e).splitlines()[0]}", compile_log, str(e))
     missing = [f for f in files if not f.is_file()]
     if missing:
         msg = "missing source files:\n" + "\n".join(f"  {f}" for f in missing)
@@ -267,22 +334,25 @@ def run_module(mod: Module, test_glob: str | None, wave: bool, build: Path) -> l
     # Run ---------------------------------------------------------------------
     for t in runnable:
         if tops_ok[t.top]:
-            results.append(Result(mod.rel, t.name, "FAIL", tops_ok[t.top], 0.0, compile_log, text))
+            results.append(Result(mod.rel, t.group, t.name, "FAIL", tops_ok[t.top], 0.0,
+                                  compile_log, text))
             continue
+        test_out = out_dir / t.group if t.group else out_dir
+        test_out.mkdir(parents=True, exist_ok=True)
         run_opts = ["--ieee-asserts=disable-at-0"]
         run_opts.append("--stop-time=" + t.stop_time.replace(" ", ""))
         if wave:
-            run_opts.append(f"--wave={out_dir / (t.name + '.ghw')}")
+            run_opts.append(f"--wave={test_out / (t.name + '.ghw')}")
         run_opts += [f"-g{k}={generic_value(v)}" for k, v in t.generics.items()]
         cmd = ["ghdl", "-r", *common, t.top, *run_opts]
 
         start = time.monotonic()
         rc, out = run_cmd(cmd, workdir, t.timeout_s)
         secs = time.monotonic() - start
-        log_path = out_dir / f"{t.name}.log"
+        log_path = test_out / f"{t.name}.log"
         log_path.write_text("$ " + " ".join(cmd) + "\n" + out)
         reason = evaluate(rc, out)
-        results.append(Result(mod.rel, t.name, "FAIL" if reason else "PASS",
+        results.append(Result(mod.rel, t.group, t.name, "FAIL" if reason else "PASS",
                               reason, secs, log_path, out))
     return results
 
@@ -311,7 +381,8 @@ def write_junit(results: list[Result], path: Path) -> None:
             skipped=str(sum(r.status == "SKIP" for r in rs)),
             time=f"{sum(r.seconds for r in rs):.3f}")
         for r in rs:
-            case = ET.SubElement(suite, "testcase", classname=mod.replace("/", "."),
+            classname = ".".join(x for x in (mod, r.group) if x).replace("/", ".")
+            case = ET.SubElement(suite, "testcase", classname=classname,
                                  name=r.test, time=f"{r.seconds:.3f}")
             if r.status == "FAIL":
                 ET.SubElement(case, "failure", message=r.reason).text = r.output[-20000:]
@@ -323,24 +394,92 @@ def write_junit(results: list[Result], path: Path) -> None:
     ET.ElementTree(suites).write(path, encoding="utf-8", xml_declaration=True)
 
 
+# Tree: module > group levels > tests. Each level is indented by one tab.
+@dataclass
+class Node:
+    name: str
+    children: dict[str, "Node"] = field(default_factory=dict)
+    results: list[Result] = field(default_factory=list)
+
+    def all_results(self) -> list[Result]:
+        out = list(self.results)
+        for c in self.children.values():
+            out += c.all_results()
+        return out
+
+
+def build_tree(results: list[Result]) -> list[Node]:
+    roots: dict[str, Node] = {}
+    for r in results:
+        node = roots.setdefault(r.module, Node(r.module))
+        for part in (r.group.split("/") if r.group else []):
+            node = node.children.setdefault(part, Node(part))
+        node.results.append(r)
+    return list(roots.values())
+
+
+def counts_text(results: list[Result]) -> str:
+    c = {s: sum(r.status == s for r in results) for s in ("PASS", "FAIL", "SKIP")}
+    parts = [f"{c['PASS']} passed"]
+    if c["FAIL"]:
+        parts.append(f"{c['FAIL']} failed")
+    if c["SKIP"]:
+        parts.append(f"{c['SKIP']} skipped")
+    return ("FAILED" if c["FAIL"] else "PASSED") + ": " + ", ".join(parts)
+
+
+def render_console(node: Node, verbose: bool, depth: int = 0) -> list[str]:
+    ind = "\t" * depth
+    lines = [f"{ind}{node.name}  [{counts_text(node.all_results())}]"]
+    for c in node.children.values():
+        lines += render_console(c, verbose, depth + 1)
+    for r in node.results:
+        line = f"{ind}\t{r.status:4}  {r.test}"
+        if r.status == "PASS":
+            line += f"  ({r.seconds:.2f} s)"
+        elif r.reason:
+            line += f"  - {r.reason}"
+        if r.status == "FAIL" and r.log_path:
+            line += f"\n{ind}\t      log: {rel(r.log_path)}"
+            if verbose:
+                line += "\n" + r.output
+        lines.append(line)
+    return lines
+
+
+def render_markdown(node: Node, depth: int = 0) -> list[str]:
+    ind = "\t" * depth
+    rs = node.all_results()
+    secs = sum(r.seconds for r in rs)
+    lines = [f"{ind}- **{node.name}** - {counts_text(rs)} ({secs:.1f} s)"]
+    for c in node.children.values():
+        lines += render_markdown(c, depth + 1)
+    for r in node.results:
+        line = f"{ind}\t- {r.status} `{r.test}`"
+        if r.status == "PASS":
+            line += f" - {r.seconds:.2f} s"
+        else:
+            if r.reason:
+                line += f" - {r.reason}"
+            if r.status == "FAIL" and r.log_path:
+                line += f" - log: `{rel(r.log_path)}`"
+        lines.append(line)
+    return lines
+
+
 def write_summary(results: list[Result], path: Path, elapsed: float) -> None:
-    counts = {s: sum(r.status == s for r in results) for s in ("PASS", "FAIL", "SKIP")}
     lines = [
         "# LimeDFB simulation report",
         "",
         f"- Date: {time.strftime('%Y-%m-%d %H:%M:%S')}",
         f"- Simulator: {ghdl_version()}",
-        f"- Result: **{'FAILED' if counts['FAIL'] else 'PASSED'}** - "
-        f"{counts['PASS']} passed, {counts['FAIL']} failed, {counts['SKIP']} skipped "
-        f"({elapsed:.1f} s)",
+        f"- Result: **{counts_text(results)}** ({elapsed:.1f} s)",
         "",
-        "| Module | Test | Status | Time [s] | Details | Log |",
-        "|---|---|---|---:|---|---|",
+        "## Tests (module > testbench > test)",
+        "",
     ]
-    for r in results:
-        detail = r.reason.replace("|", "\\|")
-        lines.append(f"| {r.module} | {r.test} | {r.status} | {r.seconds:.2f} | "
-                     f"{detail} | {rel(r.log_path)} |")
+    for root in build_tree(results):
+        lines += render_markdown(root)
     path.write_text("\n".join(lines) + "\n")
 
 
@@ -396,35 +535,39 @@ def main() -> int:
 
     if args.list:
         for m in modules:
-            for t in m.tests:
-                if not args.test or fnmatch.fnmatch(t.name, args.test):
-                    extra = f"  [skip: {t.skip}]" if t.skip else ""
-                    print(f"{m.rel}:{t.name}  (top {t.top}){extra}")
+            sel = [t for t in m.tests if test_selected(t, args.test)]
+            if not sel:
+                continue
+            print(m.rel)
+            shown: list[str] = []
+            for t in sel:
+                parts = t.group.split("/") if t.group else []
+                for d in range(len(parts)):
+                    key = "/".join(parts[:d + 1])
+                    if key not in shown:
+                        shown.append(key)
+                        print("\t" * (d + 1) + parts[d])
+                extra = f"  [skip: {t.skip}]" if t.skip else ""
+                print("\t" * (len(parts) + 1) + f"{t.name}  (top {t.top}){extra}")
         return 0
 
     if shutil.which("ghdl") is None:
         sys.exit("limedfb_sim: ghdl not found. Install with: sudo apt install ghdl")
+    if shutil.which("tclsh") is None:
+        sys.exit("limedfb_sim: tclsh not found. Install with: sudo apt install tcl")
 
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    n_sel = sum(1 for m in modules for t in m.tests
-                if not args.test or fnmatch.fnmatch(t.name, args.test))
+    n_sel = sum(1 for m in modules for t in m.tests if test_selected(t, args.test))
+    modules = [m for m in modules if any(test_selected(t, args.test) for t in m.tests)]
     log(f"Running {n_sel} test(s) in {len(modules)} "
         f"module(s) with {ghdl_version()}")
 
     def job(m: Module) -> list[Result]:
         res = run_module(m, args.test, args.wave, out)
-        for r in res:
-            line = f"  {r.status:4}  {r.module}:{r.test}"
-            if r.status == "PASS":
-                line += f"  ({r.seconds:.2f} s)"
-            elif r.reason:
-                line += f"  - {r.reason}"
-            if r.status == "FAIL" and r.log_path:
-                line += f"\n        log: {rel(r.log_path)}"
-                if args.verbose:
-                    line += "\n" + r.output
-            log(line)
+        # Print one module at a time so parallel modules do not interleave.
+        for root in build_tree(res):
+            log("\n".join(render_console(root, args.verbose)))
         return res
 
     start = time.monotonic()

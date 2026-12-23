@@ -14,20 +14,21 @@ LimeDFB/
 ├── .github/workflows/tests.yml   CI: runs run_tests.sh on every push and pull request
 ├── tools/sim/
 │   ├── limedfb_sim.py            Test runner (GHDL, Python standard library only)
+│   ├── read_file_list.tcl        Reads a module's file_list.tcl for the runner
 │   └── vhdl/limedfb_tb_pkg.vhd   check / check_equal / tb_finish helpers
 ├── docs/docs/<module>/           Module documentation (Sphinx), the only place for it
 │   ├── README.rst
 │   └── *.drawio.svg, *.svg, wavedrom ...
 └── <module>/
     ├── README.md                 Short summary + link to docs/docs/<module>/README.rst
-    ├── file_list.tcl             SYNTH_SRC, SIM_SRC, DEP_MODULES, IP (Vivado)
+    ├── file_list.tcl             SYNTH_SRC, SIM_SRC, DEP_MODULES, IP (Vivado and GHDL)
     ├── add_module.tcl            Adds file_list.tcl to a Vivado project
     ├── src/                      Synthesizable RTL only
     ├── tb/                       Testbenches (*_tb.vhd), models, test vectors
     ├── ip/                       Vendor IP (.xci, .qip), only if needed
     ├── <module>.py               LiteX wrapper, only if needed
     └── sim/
-        ├── tests.toml            Simulation manifest: sources, deps, test runs
+        ├── tests.toml            Simulation manifest: test runs
         └── run.sh                Runs this module's tests (identical everywhere)
 ```
 
@@ -103,6 +104,9 @@ Guidelines:
 * Put everything a test run may vary into generics (`g_SEED`, widths, lengths,
   modes). `tests.toml` runs the same testbench with different generics, so one
   testbench usually covers several items of section 2.
+* Generics set from `tests.toml` must be `integer`, `natural`, `positive`,
+  `boolean`, `std_logic` or `std_logic_vector`. GHDL cannot override `real`
+  or `time` generics, so use an integer instead, e.g. `g_RATE_PCT` or `g_PERIOD_PS`.
 * Seed all randomness from a `g_SEED` generic so any failure can be reproduced.
 * Give each check a message that identifies what failed (`"sample 42, channel B"`).
 * Use plain VHDL-2008 so the testbench also runs in Vivado xsim, NVC or Questa.
@@ -110,17 +114,31 @@ Guidelines:
 
 ## 4. Simulation manifest `sim/tests.toml`
 
+Source files are not listed in `tests.toml`. The runner reads them from the
+module's `file_list.tcl`, the same file `add_module.tcl` gives to Vivado, so
+there is only one file list per module:
+
+| `file_list.tcl` | Compiled for simulation |
+|-----------------|-------------------------|
+| `SYNTH_SRC`     | yes |
+| `SIM_SRC`       | yes (testbenches, models, `limedfb_tb_pkg.vhd`) |
+| `DEP_FILES`     | yes |
+| `DEP_MODULES`   | `SYNTH_SRC` and `DEP_FILES` of each listed module and of its own dependencies. Paths are relative to the module's parent folder, as in `add_module.tcl` |
+| `IP`            | no. GHDL cannot simulate vendor IP; mark such tests with `skip` |
+
+The runner evaluates `file_list.tcl` with `tclsh` (`tools/sim/read_file_list.tcl`),
+so any valid Tcl works. File order does not matter: GHDL finds the analysis
+order itself. A file missing from the lists fails the module's tests, which
+keeps the Vivado file list complete.
+
 ```toml
 [module]
 name       = "my_module"
-sources    = ["../src/my_module.vhd"]        # RTL, any order
-tb_sources = ["../tb/my_module_tb.vhd"]      # testbenches and models
-deps       = ["cdc"]                         # other modules (path from repo root)
 # Optional: std = "08", ghdl_flags = ["-frelaxed"], stop_time = "10 ms"
 
 [[test]]
 name     = "default"
-top      = "my_module_tb"
+top      = "my_module_tb"                     # group defaults to "my_module"
 
 [[test]]
 name      = "width_64_long"
@@ -129,26 +147,46 @@ generics  = { g_DATA_WIDTH = 64, g_SEED = 42 }
 stop_time = "1 ms"                           # default 10 ms
 
 [[test]]
-name = "with_xilinx_ip"
-top  = "my_module_ip_tb"
-skip = "needs Xilinx unisim library"         # reported as skipped
+name  = "with_xilinx_ip"
+top   = "my_module_ip_tb"
+group = "my_module/xilinx"                   # optional, "/" adds a level
+skip  = "needs Xilinx unisim library"        # reported as skipped
 ```
+
+Tests are grouped by testbench: the group is the `top` entity without the
+`_tb` suffix, unless `group` is set. Test names must be unique within their
+group, so they do not repeat the testbench name (`mask_0`, not
+`combiner_mask_0`).
 
 ## 5. Running tests
 
-Requirements: Ubuntu packages `ghdl` and `python3` (3.11+), both free:
+Requirements: Ubuntu packages `ghdl`, `tcl` (for `tclsh`) and `python3` (3.11+), all free:
 
 ```bash
-sudo apt install ghdl python3
+sudo apt install ghdl tcl python3
 ```
 
 ```bash
 ./run_tests.sh                      # all modules
 ./run_tests.sh rx_path_top cdc      # selected modules (name or path)
-./run_tests.sh -t 'width_*'         # tests matching a glob
+./run_tests.sh -t 'width_*'         # tests matching a glob (name or group/name)
+./run_tests.sh -t 'counter64/*'     # every test of one testbench
 ./run_tests.sh --list               # list tests only
 <module>/sim/run.sh                 # one module, from anywhere
-<module>/sim/run.sh -t default --wave   # waveform: build/sim/<module>/default.ghw
+<module>/sim/run.sh -t default --wave   # waveform: build/sim/<module>/<group>/default.ghw
+```
+
+Results are shown as a tree, one level per tab: module, testbench (group),
+test. Each module and testbench line shows its own pass/fail count:
+
+```text
+rx_path_top  [PASSED: 37 passed, 1 skipped]
+	axis_chnl_combiner  [PASSED: 20 passed]
+		PASS  mask_0  (0.04 s)
+		...
+	data2packets_fsm  [PASSED: 9 passed, 1 skipped]
+		PASS  size256_16bit  (0.17 s)
+		SKIP  size_2  - known bug: ...
 ```
 
 The exit status is non-zero if any test failed.
@@ -161,15 +199,15 @@ kept in three places:
 
 | Where | What | Purpose |
 |-------|------|---------|
-| Local `build/sim/` (git-ignored) | `summary.md`, `results.xml`, `<module>/compile.log`, `<module>/<test>.log`, waveforms | Check before committing; debugging |
+| Local `build/sim/` (git-ignored) | `summary.md`, `results.xml`, `<module>/compile.log`, `<module>/<group>/<test>.log`, waveforms | Check before committing; debugging |
 | GitHub Actions run, workflow **Testbenches** | Result table on the run page, downloadable `sim-reports` artifact (logs and JUnit XML, kept 30 days) | Official result for every push and pull request |
 | `docs/docs/<module>/README.rst`, section *Verification* | List of tests and what each one checks | Describes what is verified, not the latest outcome |
 
 Report files in `build/sim/`:
 
-* `summary.md` has a table with module, test, status, time, failure reason and log path.
-* `results.xml` is JUnit XML that CI systems can read.
-* `<module>/compile.log` and `<module>/<test>.log` hold the full simulator output.
+* `summary.md` has the same tree as nested lists: status, time, failure reason and log path of every test.
+* `results.xml` is JUnit XML that CI systems can read. The test class is `<module>.<group>`.
+* `<module>/compile.log` and `<module>/<group>/<test>.log` hold the full simulator output.
 
 Workflow:
 
@@ -203,7 +241,7 @@ A module goes back to **dev** if a change makes it stop meeting these requiremen
    [Documentation Guidelines](../documentation/documentation_guidelines.rst)) to `docs/docs/<module>/README.rst`,
    add it to the toctree in `docs/docs/dfb_list.rst` and a row with status
    **dev** to `docs/docs/dfb_list/available_modules.csv`.
-3. Fill `file_list.tcl` and `sim/tests.toml`.
+3. List the sources in `file_list.tcl` and the test runs in `sim/tests.toml`.
 4. Write testbenches covering section 2 and list them in the *Verification*
    section of the documentation.
 5. Run `<module>/sim/run.sh` until it passes, then `./run_tests.sh`.

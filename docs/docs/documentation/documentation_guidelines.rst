@@ -104,14 +104,17 @@ Sections in this order:
   Example: "The module packs 12-bit samples into 128-bit words." not
   "Samples will be packed by the module."
 
-- **Names** - signal, generic, file and register names are written as literals:
-  ``s_axis_tdata``, ``g_DATA_WIDTH``, ``rx_path_top.vhd``.
+- **Names** - signal, generic, file and register names are written as literals
+  in text: ``s_axis_tdata``, ``g_DATA_WIDTH``, ``rx_path_top.vhd``. Tables
+  are the exception (see below).
 - **Numbers** - every number has a unit: clock cycles, ns, MHz, bits, bytes.
 - **Audience** - describe what a user of the module needs: interface,
   behaviour, limits and configuration. Implementation details belong in code
   comments.
 - **Headings** - page title underlined with ``=``, sections with ``-``,
   subsections with ``^``.
+- **Tables** - inside tables, write names as plain text, without
+  double-backtick literals. Keep cell text short: table cells do not wrap.
 
 ***********
 4. Diagrams

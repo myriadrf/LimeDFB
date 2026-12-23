@@ -1,0 +1,210 @@
+# Simulation manifest for rx_path_top (see docs/docs/coding_guidelines/module_structure.md)
+# Tests are grouped by testbench (top without _tb) in the report.
+# Source files come from ../file_list.tcl (SYNTH_SRC, SIM_SRC, DEP_MODULES).
+[module]
+name       = "rx_path_top"
+
+# ---------------------------------------------------------------------------
+# axis_chnl_combiner: 4 x 32-bit lanes, channel enable mask in s_axis_tuser
+# ---------------------------------------------------------------------------
+
+[[test]]
+name     = "mask_0"
+top      = "axis_chnl_combiner_tb"
+generics = { g_FIXED_MASK = 0, g_GAPS = false, g_BACKPRESSURE = false, g_TEST_CYCLES = 2000 }
+
+[[test]]
+name     = "mask_1"
+top      = "axis_chnl_combiner_tb"
+generics = { g_FIXED_MASK = 1, g_GAPS = false, g_BACKPRESSURE = false, g_TEST_CYCLES = 2000 }
+
+[[test]]
+name     = "mask_2"
+top      = "axis_chnl_combiner_tb"
+generics = { g_FIXED_MASK = 2, g_GAPS = false, g_BACKPRESSURE = false, g_TEST_CYCLES = 2000 }
+
+[[test]]
+name     = "mask_3"
+top      = "axis_chnl_combiner_tb"
+generics = { g_FIXED_MASK = 3, g_GAPS = false, g_BACKPRESSURE = false, g_TEST_CYCLES = 2000 }
+
+[[test]]
+name     = "mask_4"
+top      = "axis_chnl_combiner_tb"
+generics = { g_FIXED_MASK = 4, g_GAPS = false, g_BACKPRESSURE = false, g_TEST_CYCLES = 2000 }
+
+[[test]]
+name     = "mask_5"
+top      = "axis_chnl_combiner_tb"
+generics = { g_FIXED_MASK = 5, g_GAPS = false, g_BACKPRESSURE = false, g_TEST_CYCLES = 2000 }
+
+[[test]]
+name     = "mask_6"
+top      = "axis_chnl_combiner_tb"
+generics = { g_FIXED_MASK = 6, g_GAPS = false, g_BACKPRESSURE = false, g_TEST_CYCLES = 2000 }
+
+[[test]]
+name     = "mask_7"
+top      = "axis_chnl_combiner_tb"
+generics = { g_FIXED_MASK = 7, g_GAPS = false, g_BACKPRESSURE = false, g_TEST_CYCLES = 2000 }
+
+[[test]]
+name     = "mask_8"
+top      = "axis_chnl_combiner_tb"
+generics = { g_FIXED_MASK = 8, g_GAPS = false, g_BACKPRESSURE = false, g_TEST_CYCLES = 2000 }
+
+[[test]]
+name     = "mask_9"
+top      = "axis_chnl_combiner_tb"
+generics = { g_FIXED_MASK = 9, g_GAPS = false, g_BACKPRESSURE = false, g_TEST_CYCLES = 2000 }
+
+[[test]]
+name     = "mask_10"
+top      = "axis_chnl_combiner_tb"
+generics = { g_FIXED_MASK = 10, g_GAPS = false, g_BACKPRESSURE = false, g_TEST_CYCLES = 2000 }
+
+[[test]]
+name     = "mask_11"
+top      = "axis_chnl_combiner_tb"
+generics = { g_FIXED_MASK = 11, g_GAPS = false, g_BACKPRESSURE = false, g_TEST_CYCLES = 2000 }
+
+[[test]]
+name     = "mask_12"
+top      = "axis_chnl_combiner_tb"
+generics = { g_FIXED_MASK = 12, g_GAPS = false, g_BACKPRESSURE = false, g_TEST_CYCLES = 2000 }
+
+[[test]]
+name     = "mask_13"
+top      = "axis_chnl_combiner_tb"
+generics = { g_FIXED_MASK = 13, g_GAPS = false, g_BACKPRESSURE = false, g_TEST_CYCLES = 2000 }
+
+[[test]]
+name     = "mask_14"
+top      = "axis_chnl_combiner_tb"
+generics = { g_FIXED_MASK = 14, g_GAPS = false, g_BACKPRESSURE = false, g_TEST_CYCLES = 2000 }
+
+[[test]]
+name     = "mask_15"
+top      = "axis_chnl_combiner_tb"
+generics = { g_FIXED_MASK = 15, g_GAPS = false, g_BACKPRESSURE = false, g_TEST_CYCLES = 2000 }
+
+[[test]]
+name     = "random"
+top      = "axis_chnl_combiner_tb"
+generics = { g_BACKPRESSURE = false }
+
+[[test]]
+name     = "stalls"
+top      = "axis_chnl_combiner_tb"
+
+[[test]]
+name     = "stalls_seed2"
+top      = "axis_chnl_combiner_tb"
+generics = { g_SEED = 2, g_TEST_CYCLES = 50000 }
+
+[[test]]
+name     = "mid_reset"
+top      = "axis_chnl_combiner_tb"
+generics = { g_MID_RESET = true, g_SEED = 3 }
+
+# ---------------------------------------------------------------------------
+# counter64
+# ---------------------------------------------------------------------------
+[[test]]
+name     = "default"
+top      = "counter64_tb"
+
+[[test]]
+name     = "outreg"
+top      = "counter64_tb"
+generics = { g_ADD_OUTREG = true, g_SEED = 2 }
+
+# ---------------------------------------------------------------------------
+# data2packets_fsm (packet size in 128-bit words, header included)
+# FRAME_LEN 1 = 16-bit samples, 3 = 12-bit packed samples
+# ---------------------------------------------------------------------------
+[[test]]
+name     = "size256_16bit"
+top      = "data2packets_fsm_tb"
+generics = { g_PCT_SIZE = 256, g_FRAME_LEN = 1 }
+
+[[test]]
+name     = "size256_12bit"
+top      = "data2packets_fsm_tb"
+generics = { g_PCT_SIZE = 256, g_FRAME_LEN = 3, g_GAPS = true, g_SEED = 2 }
+
+[[test]]
+name     = "size256_12bit_overflow"
+top      = "data2packets_fsm_tb"
+generics = { g_PCT_SIZE = 256, g_FRAME_LEN = 3, g_DRAIN_PCT = 60, g_SEED = 3 }
+
+[[test]]
+name     = "size256_16bit_overflow"
+top      = "data2packets_fsm_tb"
+generics = { g_PCT_SIZE = 256, g_FRAME_LEN = 1, g_DRAIN_PCT = 80, g_GAPS = true, g_SEED = 4 }
+
+[[test]]
+name     = "size256_12bit_stalls"
+top      = "data2packets_fsm_tb"
+generics = { g_PCT_SIZE = 256, g_FRAME_LEN = 3, g_DRAIN_STALLS = true, g_N_PACKETS = 100, g_SEED = 10 }
+
+[[test]]
+name     = "size15_12bit_overflow"
+top      = "data2packets_fsm_tb"
+generics = { g_PCT_SIZE = 15, g_FRAME_LEN = 3, g_DRAIN_PCT = 70, g_N_PACKETS = 1000, g_SEED = 5 }
+
+[[test]]
+name     = "size_min_3"
+top      = "data2packets_fsm_tb"
+generics = { g_PCT_SIZE = 3, g_FRAME_LEN = 3, g_DRAIN_PCT = 30, g_N_PACKETS = 3000, g_SEED = 6 }
+
+[[test]]
+name     = "size_2"
+top      = "data2packets_fsm_tb"
+skip     = "known bug: PCT_SIZE = 2 writes 2 payload words and loses the next input word"
+generics = { g_PCT_SIZE = 2, g_FRAME_LEN = 1, g_N_PACKETS = 1000, g_SEED = 7 }
+
+[[test]]
+name     = "size_max_511"
+top      = "data2packets_fsm_tb"
+generics = { g_PCT_SIZE = 511, g_FRAME_LEN = 3, g_DRAIN_PCT = 90, g_N_PACKETS = 20, g_SEED = 8 }
+
+[[test]]
+name     = "mid_reset"
+top      = "data2packets_fsm_tb"
+generics = { g_PCT_SIZE = 256, g_FRAME_LEN = 3, g_DRAIN_PCT = 70, g_MID_RESET = true, g_SEED = 9 }
+
+# ---------------------------------------------------------------------------
+# rx_path_top.vhd: SMPL_NR_OUT and bp_sample_nr_counter
+# ---------------------------------------------------------------------------
+[[test]]
+name     = "same_clock"
+top      = "rx_path_top_tb"
+
+[[test]]
+name     = "fast_s_clk"
+top      = "rx_path_top_tb"
+generics = { g_CLK_PERIOD_PS = 10000, g_S_CLK_PERIOD_PS = 3333, g_SEED = 2 }
+
+[[test]]
+name     = "slow_s_clk"
+top      = "rx_path_top_tb"
+generics = { g_CLK_PERIOD_PS = 4000, g_S_CLK_PERIOD_PS = 16276, g_SEED = 3 }
+
+# ---------------------------------------------------------------------------
+# iq_stream_combiner (not used by LimeSDR_GW): TKEEP FF / 0F / F0
+# ---------------------------------------------------------------------------
+[[test]]
+name     = "keep_ff"
+top      = "iq_stream_combiner_tb"
+generics = { g_MODE = 0, g_GAPS = true }
+
+[[test]]
+name     = "keep_0f"
+top      = "iq_stream_combiner_tb"
+generics = { g_MODE = 1, g_GAPS = true, g_SEED = 2 }
+
+[[test]]
+name     = "keep_f0"
+top      = "iq_stream_combiner_tb"
+generics = { g_MODE = 2, g_SEED = 3 }

@@ -24,3 +24,12 @@ build/
 *.ghw
 *.vcd
 *.fst
+
+# Vivado project and simulator output
+*.jou
+*.runs/
+*.sim/
+*.cache/
+*.hw/
+*.ip_user_files/
+xsim.dir/

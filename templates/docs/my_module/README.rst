@@ -40,7 +40,7 @@ Generics
    * - g_DATA_WIDTH
      - integer
      - 12
-     - Width of ``d`` and ``q``
+     - Width of d and q
 
 Ports
 -----

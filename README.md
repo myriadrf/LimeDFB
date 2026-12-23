@@ -8,7 +8,7 @@ Detailed documentation is available in [https://myriadrf.org/projects/limedfb/](
 
 ## Running the testbenches
 
-Every module has self-checking testbenches run with [GHDL](https://github.com/ghdl/ghdl) (free, `sudo apt install ghdl`):
+Every module has self-checking testbenches run with [GHDL](https://github.com/ghdl/ghdl) (free, `sudo apt install ghdl tcl`):
 
 ```bash
 ./run_tests.sh                  # all modules, report in build/sim/summary.md and results.xml
