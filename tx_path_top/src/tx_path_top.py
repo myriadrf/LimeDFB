@@ -50,8 +50,6 @@ from gateware.common import *
 # TX Path Top --------------------------------------------------------------------------------------
 
 class TXPathTop(LiteXModule):
-    cdc_stream_rst = False  # Board targets may enable it before building (see __init__).
-
     def __init__(self, platform, fpgacfg_manager=None,
         tx_stream_en=None,
         # TX parameters
@@ -63,15 +61,7 @@ class TXPathTop(LiteXModule):
         s_clk_domain      = "lms_tx",
         output4channels   = False,
         input_buff_size   = 512,
-        cdc_stream_rst    = None,
         ):
-        # cdc_stream_rst: reset both sides of the input_buff (s_clk -> m_clk) and smpl_nr_fifo
-        # (rx_clk -> m_clk) AsyncFIFOs, gray pointers included, while the TX stream is disabled
-        # (through an AsyncResetSynchronizer per domain). Otherwise these pointers are only reset
-        # at configuration and an inconsistency survives every later stream. None = class default.
-        if cdc_stream_rst is None:
-            cdc_stream_rst = TXPathTop.cdc_stream_rst
-
         self.s_clk_domain = s_clk_domain
         self.m_clk_domain = m_clk_domain
         self.rx_clk_domain = rx_clk_domain
@@ -94,14 +84,10 @@ class TXPathTop(LiteXModule):
 
         self.ext_reset_n       = Signal(reset=1)
         # ext_reset_n is driven from another clock domain (LimeSDR-USB: fpgacfg rx_en, sys).
-        # Synchronise it into each domain that uses it (the legacy VHDL design released
-        # its stream reset through sync_reg into the TX/RX clock domains).
+        # Synchronise it into m_clk_domain (the legacy VHDL design released its stream reset
+        # through sync_reg into the TX/RX clock domains).
         ext_reset_n_m      = Signal(reset=1)
-        ext_reset_n_rx     = Signal(reset=1)
-        self.specials += [
-            MultiReg(self.ext_reset_n, ext_reset_n_m,  odomain=m_clk_domain,  reset=1),
-            MultiReg(self.ext_reset_n, ext_reset_n_rx, odomain=rx_clk_domain, reset=1),
-        ]
+        self.specials += MultiReg(self.ext_reset_n, ext_reset_n_m, odomain=m_clk_domain, reset=1)
 
         self.pct_buff_cnt      = CSRStorage(8, reset_less=True,
             description="Extra packets to buffer before starting sync_dis streaming (0-255, clamped to BUFF_COUNT-1). Streaming also starts once the TX buffer cannot accept more data."
@@ -131,9 +117,14 @@ class TXPathTop(LiteXModule):
         data_pad_tready  = Signal()
         data_pad_tlast   = Signal()
 
+        # Both sides of the input_buff (s_clk -> m_clk) and smpl_nr_fifo (rx_clk -> m_clk) AsyncFIFOs,
+        # gray pointers included, are reset while the TX stream is disabled, through an
+        # AsyncResetSynchronizer per domain. Otherwise an inconsistent pointer state would survive
+        # every later stream.
+
         # Input data buffer (sink_width bit)
         ib_cd_from, ib_cd_to = s_clk_domain, m_clk_domain
-        if cdc_stream_rst and s_clk_domain != m_clk_domain:
+        if s_clk_domain != m_clk_domain:
             self.cd_txp_ib_w = ClockDomain()
             self.cd_txp_ib_r = ClockDomain()
             self.comb += [
@@ -178,28 +169,19 @@ class TXPathTop(LiteXModule):
 
         # Clocks ----------------------------------------------------------------------------------
         # Sample NR FIFO (must be async with sink in RX_CLK, source iqsample, areset_n with iqpacket_areset_n)
-        #TODO: check if reset is needed here
         self.cd_smpl_nr_fifo  = ClockDomain()
-        snf_cd_to = m_clk_domain
-        if cdc_stream_rst:
-            self.cd_txp_snf_r = ClockDomain()
-            self.comb += [
-                self.cd_smpl_nr_fifo.clk.eq(ClockSignal(rx_clk_domain)),
-                self.cd_txp_snf_r.clk.eq(ClockSignal(m_clk_domain)),
-            ]
-            self.specials += [
-                AsyncResetSynchronizer(self.cd_smpl_nr_fifo, ~(tx_stream_en & self.ext_reset_n)),
-                AsyncResetSynchronizer(self.cd_txp_snf_r,    ~(tx_stream_en & self.ext_reset_n) | ResetSignal(m_clk_domain)),
-            ]
-            snf_cd_to = "txp_snf_r"
-        else:
-            self.comb += [
-                self.cd_smpl_nr_fifo.clk.eq(ClockSignal(rx_clk_domain)),
-                self.cd_smpl_nr_fifo.rst.eq( (~(s_reset_n & ext_reset_n_rx))),
-            ]
+        self.cd_txp_snf_r     = ClockDomain()
+        self.comb += [
+            self.cd_smpl_nr_fifo.clk.eq(ClockSignal(rx_clk_domain)),
+            self.cd_txp_snf_r.clk.eq(ClockSignal(m_clk_domain)),
+        ]
+        self.specials += [
+            AsyncResetSynchronizer(self.cd_smpl_nr_fifo, ~(tx_stream_en & self.ext_reset_n)),
+            AsyncResetSynchronizer(self.cd_txp_snf_r,    ~(tx_stream_en & self.ext_reset_n) | ResetSignal(m_clk_domain)),
+        ]
         smpl_nr_fifo          = stream.ClockDomainCrossing([("data", 64)],
             cd_from = "smpl_nr_fifo",
-            cd_to   = snf_cd_to,
+            cd_to   = "txp_snf_r",
             depth   = 8,
         )
         self.smpl_nr_fifo     = smpl_nr_fifo
@@ -247,8 +229,7 @@ class TXPathTop(LiteXModule):
             conv_64_to_128.sink.last.eq( 0),
             conv_64_to_128.sink.valid.eq(input_buff.source.valid & m_reset_n),
 
-            # Async fifo used by ClockDomainCrossing does not have a reset
-            # Passing reset as a ready signal to clear out the fifo is a workaround
+            # Passing reset as a ready signal keeps the buffer drained while in reset
             input_buff.source.ready.eq(conv_64_to_128.sink.ready | ~m_reset_n),
             conv_64_to_128.source.ready.eq(p2d_wr_sink_ready | ~m_reset_n),
         ]

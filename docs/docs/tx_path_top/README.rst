@@ -169,6 +169,7 @@ Interfaces and control
 - External sample counter input: ``self.rx_sample_nr`` (64-bit), clocked in ``rx_clk_domain``.
 - Sticky status: ``self.pct_loss_flg``; clear with ``self.pct_loss_flg_clr``.
 - External reset: ``self.ext_reset_n`` (active-low); additionally, ``rx_en`` from the configuration manager is synchronized into both sink and TX domains and used as part of the local resets.
+- CDC FIFO resets: both sides of the input buffer and sample number FIFOs are reset while the TX stream is disabled, through a reset synchronizer in each clock domain. The sample number FIFO is also reset by ``self.ext_reset_n``.
 
 Configuration registers (via ``fpgacfg_manager``):
 
