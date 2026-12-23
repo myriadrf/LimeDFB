@@ -1,0 +1,87 @@
+# Simulation manifest for tx_path_top (see docs/docs/coding_guidelines/module_structure.md)
+# Tests are grouped by testbench (top without _tb) in the report.
+# Source files come from ../file_list.tcl (SYNTH_SRC, SIM_SRC, DEP_MODULES).
+[module]
+name = "tx_path_top"
+
+# ---------------------------------------------------------------------------
+# sample_padder: 12-bit samples padded to 16 bits (BYPASS = '0' for 12-bit
+# streams, '1' for 16-bit streams)
+# ---------------------------------------------------------------------------
+
+[[test]]
+name     = "pad_full_rate"
+top      = "sample_padder_tb"
+
+[[test]]
+name     = "pad_gaps_backpressure"
+top      = "sample_padder_tb"
+generics = { g_IN_PCT = 60, g_READY_PCT = 70, g_SEED = 2 }
+
+[[test]]
+name     = "pad_slow_output"
+top      = "sample_padder_tb"
+generics = { g_IN_PCT = 95, g_READY_PCT = 30, g_SEED = 3 }
+
+[[test]]
+name     = "pad_mid_reset"
+top      = "sample_padder_tb"
+generics = { g_IN_PCT = 80, g_READY_PCT = 80, g_MID_RESET = true, g_N_WORDS = 12000, g_SEED = 4 }
+
+[[test]]
+name     = "bypass"
+top      = "sample_padder_tb"
+generics = { g_BYPASS = true, g_IN_PCT = 70, g_READY_PCT = 70, g_SEED = 5 }
+
+# ---------------------------------------------------------------------------
+# sample_unpack: 128-bit words to 64-bit LMS7002 TX words, CH_EN 11/01/10
+# ---------------------------------------------------------------------------
+
+[[test]]
+name     = "mimo_full_rate"
+top      = "sample_unpack_tb"
+
+[[test]]
+name     = "mimo_ready_toggle"
+top      = "sample_unpack_tb"
+generics = { g_READY_TOGGLE = true, g_IN_PCT = 60, g_SEED = 2 }
+
+[[test]]
+name     = "mimo_gaps_backpressure"
+top      = "sample_unpack_tb"
+generics = { g_IN_PCT = 50, g_READY_PCT = 60, g_SEED = 3 }
+
+[[test]]
+name     = "siso_a_full_rate"
+top      = "sample_unpack_tb"
+generics = { g_CH_EN = 1 }
+
+[[test]]
+name     = "siso_a_gaps_backpressure"
+top      = "sample_unpack_tb"
+generics = { g_CH_EN = 1, g_IN_PCT = 30, g_READY_PCT = 70, g_SEED = 4 }
+
+[[test]]
+name     = "siso_b_full_rate"
+top      = "sample_unpack_tb"
+generics = { g_CH_EN = 2 }
+
+[[test]]
+name     = "siso_b_gaps_backpressure"
+top      = "sample_unpack_tb"
+generics = { g_CH_EN = 2, g_IN_PCT = 30, g_READY_PCT = 70, g_SEED = 5 }
+
+[[test]]
+name     = "mimo_mid_reset"
+top      = "sample_unpack_tb"
+generics = { g_IN_PCT = 70, g_READY_PCT = 80, g_MID_RESET = true, g_N_WORDS = 20000, g_SEED = 6 }
+
+[[test]]
+name     = "siso_mid_reset"
+top      = "sample_unpack_tb"
+generics = { g_CH_EN = 1, g_IN_PCT = 70, g_READY_PCT = 80, g_MID_RESET = true, g_N_WORDS = 10000, g_SEED = 7 }
+
+[[test]]
+name     = "ch_en_00"
+top      = "sample_unpack_tb"
+generics = { g_CH_EN = 0 }

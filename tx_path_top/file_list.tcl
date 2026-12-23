@@ -7,11 +7,9 @@ puts $script_path
 # Dependencies
 ##################################################################
 set DEP_MODULES [list \
-   fifo_axis   \
 ]
 
 set DEP_FILES [ list \
-   $script_path/../axis/src/axis_pkg.vhd \
 ]
 
 
@@ -22,9 +20,7 @@ set SYNTH_SRC [list \
    $script_path/src/pct2data_buf_rd.vhd    \
    $script_path/src/pct2data_buf_wr.vhd    \
    $script_path/src/sample_unpack.vhd      \
-   $script_path/src/tx_path_top.vhd        \
-   $script_path/src/tx_top_pkg.vhd         \
-   $script_path/srv/sample_padder.vhd      \
+   $script_path/src/sample_padder.vhd      \
 ]
 
 
@@ -32,7 +28,9 @@ set SYNTH_SRC [list \
 # Simulation files
 ##################################################################
 set SIM_SRC [list \
-   $script_path/src/tx_top_tb.vhd        \
+   $script_path/../tools/sim/vhdl/limedfb_tb_pkg.vhd \
+   $script_path/tb/sample_padder_tb.vhd    \
+   $script_path/tb/sample_unpack_tb.vhd    \
 ]
 
 

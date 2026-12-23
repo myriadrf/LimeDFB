@@ -28,7 +28,7 @@ The top-level TX file integrates the following blocks:
 
 .. image:: tx_path_top.drawio.svg
    :align: center
-   :alt: rx_path_top block diagram
+   :alt: tx_path_top block diagram
 
 Clock domains
 ^^^^^^^^^^^^^
@@ -156,11 +156,6 @@ The synchronized value, ``rx_sample_nr_sync``, is compared with the sample
 number stored in ``pct_header`` from the ``lime_txpct_fifo`` module. Based on
 this comparison, ``pct_rd`` or ``pct_clr`` is triggered.
 
-The testbench in ``tx_path_top/sim`` (``tx_path_top_sim.py``, Verilator and
-GHDL) simulates the RTL of this module. It checks timestamp alignment, packet
-boundaries with a late synchronizer capture in ``smpl_nr_fifo``, gaps and late
-packets for SISO and MIMO, 12-bit and 16-bit streams.
-
 Interfaces and control
 ----------------------
 
@@ -243,3 +238,92 @@ Timing diagram
          "every":2
        }
     }
+
+Verification
+------------
+
+Self-checking testbenches in ``tx_path_top/tb/``, one per VHDL entity used by
+LimeSDR_GW. Tests are grouped by testbench; the report shows module >
+testbench > test. Input words are random, are held while not accepted, and
+arrive with random gaps; the output is randomly not ready. Every output word is
+compared against a reference model.
+
+Not covered here:
+
+- the LiteX parts of the TX path (``input_buff``, ``conv_64_to_128``,
+  ``smpl_nr_fifo``, timestamp compare, ``sample_unpack128`` for 4-channel
+  outputs); they belong to LimeSDR_GW tests,
+- ``lime_txpct_fifo``, a separate module,
+- ``pct2data_buf_wr`` and ``pct2data_buf_rd``, not used by LimeSDR_GW.
+
+sample_padder
+^^^^^^^^^^^^^
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Test
+     - What it checks
+   * - pad_full_rate
+     - 12-bit samples padded to 16 bits: every 3 input words give 4 output
+       words with the samples in order, M_AXIS_TLAST = 0, output every clock
+       when input is always valid and output always ready
+   * - pad_gaps_backpressure, pad_slow_output
+     - Same with input gaps and output back-pressure (70 % and 30 % ready):
+       no loss, duplication or reordering
+   * - pad_mid_reset
+     - Random RESET_N pulses during traffic: buffered words are discarded and
+       the stream restarts with the next input word
+   * - bypass
+     - BYPASS = 1 (16-bit samples): data, valid, ready and TLAST pass through
+
+sample_unpack
+^^^^^^^^^^^^^
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Test
+     - What it checks
+   * - mimo_full_rate, siso_a_full_rate, siso_b_full_rate
+     - CH_EN 11, 01 and 10: each 128-bit word split into 2 (MIMO) or 4 (SISO)
+       64-bit words with the lanes in LMS7002 TX order, input accepted with
+       the last output word, output every clock
+   * - mimo_ready_toggle
+     - Output ready every second clock, as from the LMS7002 TX interface in
+       MIMO mode
+   * - mimo_gaps_backpressure, siso_a_gaps_backpressure,
+       siso_b_gaps_backpressure
+     - Random input gaps and output back-pressure: no lost, repeated or
+       reordered samples, M_AXIS_TVALID follows S_AXIS_TVALID
+   * - mimo_mid_reset, siso_mid_reset
+     - Random RESET_N and AXIS_ARESET_N pulses: the word at the input is
+       output again from its first part
+   * - ch_en_00
+     - CH_EN 00: nothing output and nothing accepted
+
+Limitations
+^^^^^^^^^^^
+
+- ``sample_padder`` outputs data only in groups of three input words. Fewer
+  than three words stay buffered until more input arrives or ``RESET_N`` is
+  asserted.
+- ``SAMPLE_UNPACK``: ``M_AXIS_TVALID`` follows ``S_AXIS_TVALID`` also while
+  ``RESET_N`` or ``AXIS_ARESET_N`` is low. The first part of the word at the
+  input is then offered, but the word is not accepted.
+- ``SAMPLE_UNPACK`` with CH_EN 00 stops the stream.
+
+Run:
+
+.. code-block:: bash
+
+   tx_path_top/sim/run.sh                        # all tests
+   tx_path_top/sim/run.sh -t 'sample_unpack/*'   # one testbench
+
+Dependencies
+------------
+The VHDL files have no dependencies. The LiteX wrapper ``tx_path_top.py`` uses
+the ``lime_txpct_fifo`` module and LiteX stream components
+(``ClockDomainCrossing``, ``stream.Converter``, ``stream.SyncFIFO``).
