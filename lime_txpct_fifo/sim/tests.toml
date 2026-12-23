@@ -1,0 +1,85 @@
+# Simulation manifest for lime_txpct_fifo (see docs/docs/coding_guidelines/module_structure.md)
+# Tests are grouped by testbench (top without _tb) in the report.
+# Source files come from ../file_list.tcl (SYNTH_SRC, SIM_SRC, DEP_FILES).
+#
+# Buffer sizes used by LimeSDR_GW (g_MAX_FIFO_WORDS = TX_MAX_PCT_SIZE / 16):
+#   1024 words / 16 packets: XTRX, SSDR, LimeSDR-USB
+#    512 words / 16 packets: LimeSDR Mini v1, Mini v2, HiperSDR
+[module]
+name      = "lime_txpct_fifo"
+stop_time = "5 ms"    # longest passing run: 0.9 ms
+
+# ---------------------------------------------------------------------------
+# Directed cases (lime_txpct_fifo_tb.vhd): CASE 1-25 with the small
+# 16-word / 4-packet geometry, CASE L1-L4 with larger buffers (CASE L2 needs
+# at least 765 words, so 512 words is covered by the random runs only).
+# ---------------------------------------------------------------------------
+
+[[test]]
+name     = "cases_16w_4p"
+top      = "lime_txpct_fifo_tb"
+
+[[test]]
+name     = "large_1024w_16p"
+top      = "lime_txpct_fifo_tb"
+generics = { g_MAX_FIFO_WORDS = 1024, g_MAX_PACKETS = 16 }
+
+[[test]]
+name     = "large_3072w_16p"
+top      = "lime_txpct_fifo_tb"
+generics = { g_MAX_FIFO_WORDS = 3072, g_MAX_PACKETS = 16 }
+
+[[test]]
+name     = "large_4096w_16p"
+top      = "lime_txpct_fifo_tb"
+generics = { g_MAX_FIFO_WORDS = 4096, g_MAX_PACKETS = 16 }
+
+# ---------------------------------------------------------------------------
+# Random runs (lime_txpct_fifo_random_tb.vhd) against a scoreboard
+# ---------------------------------------------------------------------------
+
+[[test]]
+name     = "timestamped_512w"
+top      = "lime_txpct_fifo_random_tb"
+
+[[test]]
+name     = "timestamped_1024w"
+top      = "lime_txpct_fifo_random_tb"
+generics = { g_MAX_FIFO_WORDS = 1024, g_SEED = 2 }
+
+[[test]]
+name     = "sync_dis_512w"
+top      = "lime_txpct_fifo_random_tb"
+generics = { g_SYNC_MODE = 1, g_READY_PCT = 50, g_SEED = 3 }
+
+[[test]]
+name     = "mixed_1024w"
+top      = "lime_txpct_fifo_random_tb"
+generics = { g_MAX_FIFO_WORDS = 1024, g_SYNC_MODE = 2, g_SEED = 4 }
+
+[[test]]
+name     = "small_packets"
+top      = "lime_txpct_fifo_random_tb"
+generics = { g_MIN_WORDS = 0, g_MAX_WORDS = 8, g_SYNC_MODE = 2, g_N_PACKETS = 2000, g_SEED = 5 }
+
+[[test]]
+name     = "sync_dis_thresholds"
+top      = "lime_txpct_fifo_random_tb"
+generics = { g_SYNC_MODE = 1, g_PCT_BUFF_CNT = 3, g_PAYLOAD_BUFF_CNT = 600, g_SEED = 6 }
+
+[[test]]
+name     = "non_pow2_3072w"
+top      = "lime_txpct_fifo_random_tb"
+generics = { g_MAX_FIFO_WORDS = 3072, g_SYNC_MODE = 2, g_N_PACKETS = 200, g_SEED = 7 }
+
+[[test]]
+name     = "slow_output"
+top      = "lime_txpct_fifo_random_tb"
+generics = { g_READY_PCT = 20, g_IN_PCT = 100, g_SYNC_MODE = 2, g_N_PACKETS = 150, g_SEED = 8 }
+
+[[test]]
+name     = "non_pow2_exact_fill"
+top      = "lime_txpct_fifo_random_tb"
+# 16 timestamped packets of 192 words fill the 3072-word RAM exactly while the
+# oldest one waits for its sample number, again and again after wrap-around
+generics = { g_MAX_FIFO_WORDS = 3072, g_MIN_WORDS = 192, g_MAX_WORDS = 192, g_SYNC_MODE = 0, g_LATE_PCT = 0, g_IN_PCT = 100, g_READY_PCT = 20, g_N_PACKETS = 100, g_SEED = 9 }

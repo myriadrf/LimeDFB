@@ -23,5 +23,6 @@ The full criteria are in
    ./lms7002_top/README.md
    ./rx_path_top/README.md
    ./tx_path_top/README.md
+   ./lime_txpct_fifo/README.md
    ./afe79xx/README.md
 

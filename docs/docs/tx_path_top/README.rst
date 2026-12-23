@@ -100,6 +100,8 @@ packet.
 Packets with the ``sync_dis`` bit set in the packet header bypass timestamp
 synchronization and are streamed automatically as soon as they arrive.
 
+Details and tests: :ref:`lime_txpct_fifo <docs/lime_txpct_fifo/readme:lime_txpct_fifo>`.
+
 
 .. _sample_padder_block:
 
@@ -253,7 +255,8 @@ Not covered here:
 - the LiteX parts of the TX path (``input_buff``, ``conv_64_to_128``,
   ``smpl_nr_fifo``, timestamp compare, ``sample_unpack128`` for 4-channel
   outputs); they belong to LimeSDR_GW tests,
-- ``lime_txpct_fifo``, a separate module,
+- ``lime_txpct_fifo``, a separate module with its own tests
+  (:ref:`lime_txpct_fifo <docs/lime_txpct_fifo/readme:lime_txpct_fifo>`),
 - ``pct2data_buf_wr`` and ``pct2data_buf_rd``, not used by LimeSDR_GW.
 
 sample_padder

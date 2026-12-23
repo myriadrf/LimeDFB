@@ -1,6 +1,6 @@
 -- ----------------------------------------------------------------------------
 -- FILE:          lime_txpct_fifo_tb.vhd
--- DESCRIPTION:   Minimal testbench for lime_txpct_fifo
+-- DESCRIPTION:   Directed self-checking testbench for lime_txpct_fifo
 --                Default generics (16 words / 4 packets): edge-case suite (CASE 1-25).
 --                Other sizes (e.g. -gg_MAX_FIFO_WORDS=4096 -gg_MAX_PACKETS=16, the
 --                LimeSDR-USB 64 KB buffer, or 3072 / 16 = 48 KB, non-power-of-two wrap):
@@ -11,7 +11,8 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use ieee.math_real.all;
-use std.env.finish;
+
+use work.limedfb_tb_pkg.all;
 
 entity lime_txpct_fifo_tb is
    generic (
@@ -86,9 +87,8 @@ architecture tb of lime_txpct_fifo_tb is
          wait until rising_edge(clk_i);
       end loop;
 
-      assert false
-         report msg
-         severity failure;
+      check(false,
+            msg);
    end procedure;
 
    procedure wait_ready_low (
@@ -105,9 +105,8 @@ architecture tb of lime_txpct_fifo_tb is
          wait until rising_edge(clk_i);
       end loop;
 
-      assert false
-         report msg
-         severity failure;
+      check(false,
+            msg);
    end procedure;
 
    procedure expect_ready_low_for (
@@ -120,9 +119,8 @@ architecture tb of lime_txpct_fifo_tb is
       for i in 1 to cycles loop
          wait until rising_edge(clk_i);
 
-         assert tready_i = '0'
-            report msg
-            severity failure;
+         check(tready_i = '0',
+               msg);
       end loop;
    end procedure;
 
@@ -216,9 +214,8 @@ architecture tb of lime_txpct_fifo_tb is
          wait until rising_edge(clk_i);
       end loop;
 
-      assert false
-         report msg
-         severity failure;
+      check(false,
+            msg);
    end procedure;
 
    procedure wait_pct_header (
@@ -236,9 +233,8 @@ architecture tb of lime_txpct_fifo_tb is
          wait until rising_edge(clk_i);
       end loop;
 
-      assert false
-         report msg
-         severity failure;
+      check(false,
+            msg);
    end procedure;
 
    procedure wait_m_axis_valid_high (
@@ -255,9 +251,8 @@ architecture tb of lime_txpct_fifo_tb is
          wait until rising_edge(clk_i);
       end loop;
 
-      assert false
-         report msg
-         severity failure;
+      check(false,
+            msg);
    end procedure;
 
    procedure pulse_one_clk (
@@ -315,16 +310,14 @@ architecture tb of lime_txpct_fifo_tb is
             msg_i & " failed: m_axis_tvalid did not assert"
          );
 
-         assert sync_dis_i = '0' or pct_valid_i = '0'
-            report msg_i & " failed: pct_valid asserted for sync_dis packet"
-            severity failure;
+         check(sync_dis_i = '0' or pct_valid_i = '0',
+               msg_i & " failed: pct_valid asserted for sync_dis packet");
 
          v_expected_payload :=
             std_logic_vector(to_unsigned(payload_seed_i + i, 128));
 
-         assert m_axis_tdata_i = v_expected_payload
-            report msg_i & " failed: m_axis payload data mismatch"
-            severity failure;
+         check(m_axis_tdata_i = v_expected_payload,
+               msg_i & " failed: m_axis payload data mismatch");
 
          wait until rising_edge(clk_i);
       end loop;
@@ -375,9 +368,8 @@ architecture tb of lime_txpct_fifo_tb is
       procedure expect_held (constant tag : string) is
       begin
          wait_clk_cycles(clk_i, 10);
-         assert m_tvalid_i = '0'
-            report tag & " failed: stream started before the buffering threshold"
-            severity failure;
+         check(m_tvalid_i = '0',
+               tag & " failed: stream started before the buffering threshold");
       end procedure;
    begin
       ---------------------------------------------------------------------------
@@ -398,9 +390,8 @@ architecture tb of lime_txpct_fifo_tb is
       axis_send_packet(clk_i, s_tdata_o, s_tvalid_o, s_tready_i,
          std_logic_vector(to_unsigned(c_FIT_255, 64)), '1', c_PW, c_FIT_255 * 4096);
       wait_clk_cycles(clk_i, 3);
-      assert s_tready_i = '0'
-         report "CASE L1 failed: s_axis_tready high with g_MAX_PACKETS + 1 packets stored"
-         severity failure;
+      check(s_tready_i = '0',
+            "CASE L1 failed: s_axis_tready high with g_MAX_PACKETS + 1 packets stored");
       for n in 1 to c_FIT_255 loop
          recv(n, c_PW, "CASE L1");
       end loop;
@@ -511,7 +502,7 @@ begin
          report "All enabled lime_txpct_fifo tests passed (" & integer'image(c_MAX_FIFO_WORDS) &
                 " words / " & integer'image(c_MAX_PACKETS) & " packets)";
          wait_clk_cycles(clk, 5);
-         finish;
+         tb_finish;
       end if;
 
       -------------------------------------------------------------------------
@@ -629,9 +620,8 @@ begin
 
       wait_clk_cycles(clk, 5);
 
-      assert s_axis_tready = '0'
-         report "CASE 3 failed: s_axis_tready should be low when prefetched metadata plus RAM slots are full"
-         severity failure;
+      check(s_axis_tready = '0',
+            "CASE 3 failed: s_axis_tready should be low when prefetched metadata plus RAM slots are full");
 
       expect_ready_low_for(
          clk,
@@ -723,9 +713,8 @@ begin
             "CASE 5 failed: pct_valid did not assert after committed packet"
          );
 
-         assert pct_header = v_expected_header
-            report "CASE 5 failed: pct_header mismatch"
-            severity failure;
+         check(pct_header = v_expected_header,
+               "CASE 5 failed: pct_header mismatch");
 
          -- Start packet streaming.
          pulse_one_clk(clk, pct_rd);
@@ -742,9 +731,8 @@ begin
             v_expected_payload :=
                std_logic_vector(to_unsigned(16#60# + i, 128));
 
-            assert m_axis_tdata = v_expected_payload
-               report "CASE 5 failed: m_axis payload data mismatch"
-               severity failure;
+            check(m_axis_tdata = v_expected_payload,
+                  "CASE 5 failed: m_axis payload data mismatch");
 
             m_axis_tready <= '1';
             wait until rising_edge(clk);
@@ -754,9 +742,8 @@ begin
 
          wait_clk_cycles(clk, 3);
 
-         assert m_axis_tvalid = '0'
-            report "CASE 5 failed: m_axis_tvalid should deassert after packet read"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 5 failed: m_axis_tvalid should deassert after packet read");
       end if;
 
       -------------------------------------------------------------------------
@@ -790,13 +777,11 @@ begin
 
          wait_clk_cycles(clk, 5);
 
-         assert pct_valid = '0'
-            report "CASE 6 failed: pct_valid should deassert after pct_clr"
-            severity failure;
+         check(pct_valid = '0',
+               "CASE 6 failed: pct_valid should deassert after pct_clr");
 
-         assert m_axis_tvalid = '0'
-            report "CASE 6 failed: m_axis_tvalid should stay low after pct_clr"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 6 failed: m_axis_tvalid should stay low after pct_clr");
       end if;
 
       -------------------------------------------------------------------------
@@ -950,9 +935,8 @@ begin
 
          wait_clk_cycles(clk, 3);
 
-         assert m_axis_tvalid = '0'
-            report "CASE 7 failed: m_axis_tvalid should deassert after wraparound reads"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 7 failed: m_axis_tvalid should deassert after wraparound reads");
       end if;
 
       -------------------------------------------------------------------------
@@ -1000,13 +984,11 @@ begin
 
          wait_clk_cycles(clk, 3);
 
-         assert pct_valid = '0'
-            report "CASE 8 failed: pct_valid should stay low for sync_dis packet"
-            severity failure;
+         check(pct_valid = '0',
+               "CASE 8 failed: pct_valid should stay low for sync_dis packet");
 
-         assert m_axis_tvalid = '0'
-            report "CASE 8 failed: m_axis_tvalid should deassert after sync_dis auto-read"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 8 failed: m_axis_tvalid should deassert after sync_dis auto-read");
       end if;
 
       -------------------------------------------------------------------------
@@ -1041,9 +1023,8 @@ begin
          -- Verify m_axis_tvalid remains '0' (held due to pre-buffering)
          for i in 1 to 10 loop
             wait until rising_edge(clk);
-            assert m_axis_tvalid = '0'
-               report "CASE 9 failed: m_axis_tvalid asserted prematurely before buffering threshold reached"
-               severity failure;
+            check(m_axis_tvalid = '0',
+                  "CASE 9 failed: m_axis_tvalid asserted prematurely before buffering threshold reached");
          end loop;
 
          -- Send 2nd sync_dis packet (meets threshold of 1 extra packet)
@@ -1098,9 +1079,8 @@ begin
 
          wait_clk_cycles(clk, 3);
 
-         assert m_axis_tvalid = '0'
-            report "CASE 9 failed: m_axis_tvalid should deassert after reading both packets"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 9 failed: m_axis_tvalid should deassert after reading both packets");
       end if;
 
       -------------------------------------------------------------------------
@@ -1127,9 +1107,8 @@ begin
          wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 10 failed on packet 1 write");
 
          wait_clk_cycles(clk, 5);
-         assert m_axis_tvalid = '0'
-            report "CASE 10 failed: m_axis_tvalid asserted after 1 packet when threshold is 3"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 10 failed: m_axis_tvalid asserted after 1 packet when threshold is 3");
 
          -- Packet 2
          axis_send_packet(
@@ -1145,9 +1124,8 @@ begin
          wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 10 failed on packet 2 write");
 
          wait_clk_cycles(clk, 5);
-         assert m_axis_tvalid = '0'
-            report "CASE 10 failed: m_axis_tvalid asserted after 2 packets when threshold is 3"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 10 failed: m_axis_tvalid asserted after 2 packets when threshold is 3");
 
          -- Packet 3 (meets threshold)
          axis_send_packet(
@@ -1181,9 +1159,8 @@ begin
          );
 
          wait_clk_cycles(clk, 3);
-         assert m_axis_tvalid = '0'
-            report "CASE 10 failed: m_axis_tvalid should deassert after all 3 packets read"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 10 failed: m_axis_tvalid should deassert after all 3 packets read");
       end if;
 
       -------------------------------------------------------------------------
@@ -1210,9 +1187,8 @@ begin
             wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 11 failed on packet write " & integer'image(p));
 
             wait_clk_cycles(clk, 5);
-            assert m_axis_tvalid = '0'
-               report "CASE 11 failed: m_axis_tvalid asserted after " & integer'image(p) & " packets when threshold is 4"
-               severity failure;
+            check(m_axis_tvalid = '0',
+                  "CASE 11 failed: m_axis_tvalid asserted after " & integer'image(p) & " packets when threshold is 4");
          end loop;
 
          -- Packet 4 (meets threshold)
@@ -1241,9 +1217,8 @@ begin
          end loop;
 
          wait_clk_cycles(clk, 3);
-         assert m_axis_tvalid = '0'
-            report "CASE 11 failed: m_axis_tvalid should deassert after all 4 packets read"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 11 failed: m_axis_tvalid should deassert after all 4 packets read");
       end if;
 
       -------------------------------------------------------------------------
@@ -1283,9 +1258,8 @@ begin
 
          -- Stream is now active. FIFO is empty.
          wait_clk_cycles(clk, 10);
-         assert m_axis_tvalid = '0'
-            report "CASE 12 failed: FIFO should be empty"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 12 failed: FIFO should be empty");
 
          -- Send a single subsequent packet (Packet 3)
          axis_send_packet(
@@ -1302,9 +1276,8 @@ begin
          );
 
          wait_clk_cycles(clk, 3);
-         assert m_axis_tvalid = '0'
-            report "CASE 12 failed: m_axis_tvalid should deassert after packet 3"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 12 failed: m_axis_tvalid should deassert after packet 3");
       end if;
 
       -------------------------------------------------------------------------
@@ -1339,12 +1312,10 @@ begin
          );
 
          wait_clk_cycles(clk, 3);
-         assert pct_valid = '0'
-            report "CASE 13 failed: pct_valid should deassert after read"
-            severity failure;
-         assert m_axis_tvalid = '0'
-            report "CASE 13 failed: m_axis_tvalid should deassert after read"
-            severity failure;
+         check(pct_valid = '0',
+               "CASE 13 failed: pct_valid should deassert after read");
+         check(m_axis_tvalid = '0',
+               "CASE 13 failed: m_axis_tvalid should deassert after read");
 
          -- Send another sync_dis = '0' packet and discard with pct_clr
          axis_send_packet(
@@ -1357,12 +1328,10 @@ begin
          pulse_one_clk(clk, pct_clr);
 
          wait_clk_cycles(clk, 5);
-         assert pct_valid = '0'
-            report "CASE 13 failed: pct_valid should deassert after pct_clr"
-            severity failure;
-         assert m_axis_tvalid = '0'
-            report "CASE 13 failed: m_axis_tvalid should remain low after pct_clr"
-            severity failure;
+         check(pct_valid = '0',
+               "CASE 13 failed: pct_valid should deassert after pct_clr");
+         check(m_axis_tvalid = '0',
+               "CASE 13 failed: m_axis_tvalid should remain low after pct_clr");
       end if;
 
       -------------------------------------------------------------------------
@@ -1393,9 +1362,8 @@ begin
 
          -- Buffering should be armed again: m_axis_tvalid must remain '0'
          wait_clk_cycles(clk, 10);
-         assert m_axis_tvalid = '0'
-            report "CASE 14 failed: buffering did not re-arm after reset"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 14 failed: buffering did not re-arm after reset");
 
          -- Send 2nd packet to trigger readout
          axis_send_packet(clk, s_axis_tdata, s_axis_tvalid, s_axis_tready, x"00000000000000E4", '1', 2, 16#E40#);
@@ -1405,9 +1373,8 @@ begin
          read_packet_no_backpressure(clk, pct_rd, pct_valid, pct_header, m_axis_tdata, m_axis_tvalid, m_axis_tready, x"00000000000000E4", '1', 2, 16#E40#, "CASE 14 packet 4");
 
          wait_clk_cycles(clk, 3);
-         assert m_axis_tvalid = '0'
-            report "CASE 14 failed: m_axis_tvalid should deassert"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 14 failed: m_axis_tvalid should deassert");
       end if;
 
       -------------------------------------------------------------------------
@@ -1426,9 +1393,8 @@ begin
 
          -- Prebuffering gates output until packet 2
          wait_clk_cycles(clk, 10);
-         assert m_axis_tvalid = '0'
-            report "CASE 15 failed: m_axis_tvalid asserted prematurely for zero-length packet"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 15 failed: m_axis_tvalid asserted prematurely for zero-length packet");
 
          -- Send packet 2 (2 words)
          axis_send_packet(clk, s_axis_tdata, s_axis_tvalid, s_axis_tready, x"00000000000000F2", '1', 2, 16#F20#);
@@ -1438,9 +1404,8 @@ begin
          read_packet_no_backpressure(clk, pct_rd, pct_valid, pct_header, m_axis_tdata, m_axis_tvalid, m_axis_tready, x"00000000000000F2", '1', 2, 16#F20#, "CASE 15 packet 2");
 
          wait_clk_cycles(clk, 3);
-         assert m_axis_tvalid = '0'
-            report "CASE 15 failed: m_axis_tvalid should deassert after packet 2"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 15 failed: m_axis_tvalid should deassert after packet 2");
       end if;
 
       -------------------------------------------------------------------------
@@ -1459,9 +1424,8 @@ begin
 
          -- Gating should hold output because 2 words < 5 words
          wait_clk_cycles(clk, 10);
-         assert m_axis_tvalid = '0'
-            report "CASE 16 failed: m_axis_tvalid asserted when payload FIFO words (2) < threshold (5)"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 16 failed: m_axis_tvalid asserted when payload FIFO words (2) < threshold (5)");
 
          -- Send packet 2 with 4 words (total 6 words in FIFO >= 5 threshold)
          axis_send_packet(clk, s_axis_tdata, s_axis_tvalid, s_axis_tready, x"0000000000000102", '1', 4, 16#1020#);
@@ -1472,9 +1436,8 @@ begin
          read_packet_no_backpressure(clk, pct_rd, pct_valid, pct_header, m_axis_tdata, m_axis_tvalid, m_axis_tready, x"0000000000000102", '1', 4, 16#1020#, "CASE 16 packet 2");
 
          wait_clk_cycles(clk, 3);
-         assert m_axis_tvalid = '0'
-            report "CASE 16 failed: m_axis_tvalid should deassert after reading all packets"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 16 failed: m_axis_tvalid should deassert after reading all packets");
       end if;
 
       -------------------------------------------------------------------------
@@ -1495,9 +1458,8 @@ begin
          read_packet_no_backpressure(clk, pct_rd, pct_valid, pct_header, m_axis_tdata, m_axis_tvalid, m_axis_tready, x"0000000000000111", '1', 8, 16#1110#, "CASE 17 packet 1");
 
          wait_clk_cycles(clk, 3);
-         assert m_axis_tvalid = '0'
-            report "CASE 17 failed: m_axis_tvalid should deassert after packet 1"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 17 failed: m_axis_tvalid should deassert after packet 1");
       end if;
 
       -------------------------------------------------------------------------
@@ -1516,9 +1478,8 @@ begin
 
          -- Gating should hold output because packet count < 2
          wait_clk_cycles(clk, 10);
-         assert m_axis_tvalid = '0'
-            report "CASE 18 failed: m_axis_tvalid asserted when packet count threshold not met"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 18 failed: m_axis_tvalid asserted when packet count threshold not met");
 
          -- Send packet 2 with 2 words (both packet threshold 2 and payload threshold >= 6 met)
          axis_send_packet(clk, s_axis_tdata, s_axis_tvalid, s_axis_tready, x"0000000000000122", '1', 2, 16#1220#);
@@ -1528,9 +1489,8 @@ begin
          read_packet_no_backpressure(clk, pct_rd, pct_valid, pct_header, m_axis_tdata, m_axis_tvalid, m_axis_tready, x"0000000000000122", '1', 2, 16#1220#, "CASE 18 packet 2");
 
          wait_clk_cycles(clk, 3);
-         assert m_axis_tvalid = '0'
-            report "CASE 18 failed: m_axis_tvalid should deassert after all packets read"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 18 failed: m_axis_tvalid should deassert after all packets read");
       end if;
 
       -------------------------------------------------------------------------
@@ -1553,12 +1513,10 @@ begin
          read_packet_no_backpressure(clk, pct_rd, pct_valid, pct_header, m_axis_tdata, m_axis_tvalid, m_axis_tready, x"0000000000000131", '0', 2, 16#1310#, "CASE 19 sync_dis=0 packet");
 
          wait_clk_cycles(clk, 3);
-         assert pct_valid = '0'
-            report "CASE 19 failed: pct_valid should deassert"
-            severity failure;
-         assert m_axis_tvalid = '0'
-            report "CASE 19 failed: m_axis_tvalid should deassert"
-            severity failure;
+         check(pct_valid = '0',
+               "CASE 19 failed: pct_valid should deassert");
+         check(m_axis_tvalid = '0',
+               "CASE 19 failed: m_axis_tvalid should deassert");
       end if;
 
       -------------------------------------------------------------------------
@@ -1585,9 +1543,8 @@ begin
 
          -- Buffering should be re-armed: m_axis_tvalid must stay '0'
          wait_clk_cycles(clk, 10);
-         assert m_axis_tvalid = '0'
-            report "CASE 20 failed: payload FIFO gating did not re-arm after reset"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 20 failed: payload FIFO gating did not re-arm after reset");
 
          -- Send 2nd packet with 4 words (total 6 words >= 6 words)
          axis_send_packet(clk, s_axis_tdata, s_axis_tvalid, s_axis_tready, x"0000000000000143", '1', 4, 16#1430#);
@@ -1597,9 +1554,8 @@ begin
          read_packet_no_backpressure(clk, pct_rd, pct_valid, pct_header, m_axis_tdata, m_axis_tvalid, m_axis_tready, x"0000000000000143", '1', 4, 16#1430#, "CASE 20 session 2 packet 2");
 
          wait_clk_cycles(clk, 3);
-         assert m_axis_tvalid = '0'
-            report "CASE 20 failed: m_axis_tvalid should deassert after read"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 20 failed: m_axis_tvalid should deassert after read");
       end if;
 
       -------------------------------------------------------------------------
@@ -1629,9 +1585,8 @@ begin
 
          -- Verify m_axis_tvalid remains '0' (held because 3 extra packets required)
          wait_clk_cycles(clk, 10);
-         assert m_axis_tvalid = '0'
-            report "CASE 21 failed: m_axis_tvalid asserted prematurely before capped threshold reached"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 21 failed: m_axis_tvalid asserted prematurely before capped threshold reached");
 
          -- Send 4th packet (total 4 packets = 3 extra packets, satisfying capped threshold)
          axis_send_packet(
@@ -1665,9 +1620,8 @@ begin
          end loop;
 
          wait_clk_cycles(clk, 3);
-         assert m_axis_tvalid = '0'
-            report "CASE 21 failed: m_axis_tvalid should deassert after reading all packets"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 21 failed: m_axis_tvalid should deassert after reading all packets");
       end if;
 
       -------------------------------------------------------------------------
@@ -1688,9 +1642,8 @@ begin
 
          -- Gating should hold output because 14 words < 16 words
          wait_clk_cycles(clk, 10);
-         assert m_axis_tvalid = '0'
-            report "CASE 22 failed: m_axis_tvalid asserted when payload FIFO words (14) < capped threshold (16)"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 22 failed: m_axis_tvalid asserted when payload FIFO words (14) < capped threshold (16)");
 
          -- Send packet 3 with 2 words -> total 16 words (meets 16-word capped threshold exactly)
          axis_send_packet(clk, s_axis_tdata, s_axis_tvalid, s_axis_tready, x"0000000000000163", '1', 2, 16#1630#);
@@ -1701,9 +1654,8 @@ begin
          read_packet_no_backpressure(clk, pct_rd, pct_valid, pct_header, m_axis_tdata, m_axis_tvalid, m_axis_tready, x"0000000000000163", '1', 2, 16#1630#, "CASE 22 packet 3");
 
          wait_clk_cycles(clk, 3);
-         assert m_axis_tvalid = '0'
-            report "CASE 22 failed: m_axis_tvalid should deassert after reading all packets"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 22 failed: m_axis_tvalid should deassert after reading all packets");
       end if;
 
       -------------------------------------------------------------------------
@@ -1732,9 +1684,8 @@ begin
          end loop;
 
          wait_clk_cycles(clk, 10);
-         assert m_axis_tvalid = '0'
-            report "CASE 23 failed: m_axis_tvalid asserted prematurely"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 23 failed: m_axis_tvalid asserted prematurely");
 
          -- Send 4th packet with 4 words (total 4 packets, 16 words: both capped thresholds satisfied)
          axis_send_packet(
@@ -1767,9 +1718,8 @@ begin
          end loop;
 
          wait_clk_cycles(clk, 3);
-         assert m_axis_tvalid = '0'
-            report "CASE 23 failed: m_axis_tvalid should deassert after read"
-            severity failure;
+         check(m_axis_tvalid = '0',
+               "CASE 23 failed: m_axis_tvalid should deassert after read");
       end if;
 
       -------------------------------------------------------------------------
@@ -1807,9 +1757,8 @@ begin
 
             -- Threshold not met and writer not stalled yet: output must stay gated
             wait_clk_cycles(clk, 10);
-            assert m_axis_tvalid = '0'
-               report "CASE " & integer'image(c) & " failed: m_axis_tvalid asserted before write-side stall"
-               severity failure;
+            check(m_axis_tvalid = '0',
+                  "CASE " & integer'image(c) & " failed: m_axis_tvalid asserted before write-side stall");
 
             -- 4th packet header: payload (5 words) does not fit in remaining 1 word -> writer stalls
             axis_send_word(clk, s_axis_tdata, s_axis_tvalid, s_axis_tready,
@@ -1838,15 +1787,14 @@ begin
             end loop;
 
             wait_clk_cycles(clk, 3);
-            assert m_axis_tvalid = '0'
-               report "CASE " & integer'image(c) & " failed: m_axis_tvalid should deassert after all packets read"
-               severity failure;
+            check(m_axis_tvalid = '0',
+                  "CASE " & integer'image(c) & " failed: m_axis_tvalid should deassert after all packets read");
          end if;
       end loop;
 
       report "All enabled lime_txpct_fifo tests passed";
       wait_clk_cycles(clk, 5);
-      finish;
+      tb_finish;
    end process;
 
 end architecture;
