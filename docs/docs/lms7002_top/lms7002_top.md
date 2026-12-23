@@ -1,3 +1,6 @@
+---
+orphan: true
+---
 
 # Entity: lms7002_top 
 - **File**: lms7002_top.vhd
