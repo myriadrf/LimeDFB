@@ -169,7 +169,13 @@ class RXPathTop(LiteXModule):
         if fixed_packet_size:
             self.comb += pkt_size.eq(Constant(4096 // 16, 16)),              # 256 * 128b = 4096Bytes
         else:
-            self.comb += pkt_size.eq(Cat(Constant(0, 3), self.pkt_size.storage)[7:]),
+            # CSR storage is in the sys clock domain, the packetizer uses it in s_clk_domain.
+            pkt_size_sys = Cat(Constant(0, 3), self.pkt_size.storage)[7:]
+            if s_clk_domain == "sys":
+                self.comb += pkt_size.eq(pkt_size_sys)
+            else:
+                self.specials += MultiReg(pkt_size_sys, pkt_size, s_clk_domain,
+                    reset=self.pkt_size.storage.reset.value >> 4)
 
 
 
@@ -298,7 +304,7 @@ class RXPathTop(LiteXModule):
         if not bypass_packets:
             if soc_has_timesource:
                 self.comb += [
-                    If(self.timestamp_mixer.timestamp_settings.fields.TS_SEL == 1,[
+                    If(self.timestamp_mixer.ts_sel == 1,[
                         self.pct_hdr_1.eq(self.timestamp_mixer.timestamp_mixed),
                         self.smpl_nr_cnt_out.eq(self.timestamp_mixer.timestamp_mixed),
                     ]).Else([
@@ -463,6 +469,11 @@ class TimestampMixer(LiteXModule):
         self.timestamp_pps_counter = Signal(32)
         self.timestamp_clk_count   = Signal(32)
         self.timestamp_mixed       = Signal(64)
+        self.ts_sel                = Signal() # TS_SEL synchronized to the module clock domain.
+
+        # CSR storage is in the sys clock domain. The "sys" odomain is renamed together with the
+        # rest of this module, so it is the clock domain this module is instantiated in.
+        self.specials += MultiReg(self.timestamp_settings.fields.TS_SEL, self.ts_sel, odomain="sys")
 
         pps_reg   = Signal()
         pps_reg_1 = Signal()
@@ -479,10 +490,10 @@ class TimestampMixer(LiteXModule):
             pps_reg_2.eq(pps_reg_1),
             self.pps_rising.eq(pps_reg_1 & ~pps_reg_2),
 
-            If((self.timestamp_settings.fields.TS_SEL == 0) | (int_clk_rst_n == 0), [
+            If((self.ts_sel == 0) | (int_clk_rst_n == 0), [
                 self.timestamp_clk_count.eq(0),
                 self.timestamp_pps_counter.eq(0),
-            ]).Elif(self.timestamp_settings.fields.TS_SEL == 1, [
+            ]).Elif(self.ts_sel == 1, [
                 If(self.pps_rising == 1, [
                     self.timestamp_clk_count.eq(0),
                     self.timestamp_pps_counter.eq(self.timestamp_pps_counter + 1),
