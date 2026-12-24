@@ -10,6 +10,7 @@ coding practices for the HDL modules implementation.
 If supported by the tools it is prefered to use **VHDL-2008** language version.  
 
 A configuration file for VHDL VSG can be found in Annex 3.
+It is written for VSG 3.36.0. Older versions may reject it.
 In the event of any discrepancies between the VSG config and guidelines described herein,
 the guidelines take precedence.
 
