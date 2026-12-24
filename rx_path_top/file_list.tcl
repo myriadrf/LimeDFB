@@ -22,10 +22,8 @@ set SYNTH_SRC [list \
    $script_path/src/axis_nto1_converter.vhd   \
    $script_path/src/bit_pack.vhd              \
    $script_path/src/data2packets_fsm.vhd      \
-   $script_path/src/iq_stream_combiner.vhd    \
    $script_path/src/pack_48_to_64.vhd         \
    $script_path/src/pack_56_to_64.vhd         \
-   $script_path/src/rx_path_top.vhd           \
 
    
    

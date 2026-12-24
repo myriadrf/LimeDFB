@@ -36,9 +36,11 @@ This diagram represents the top-level Receive (RX) path. Its primary function is
 Clock domains
 ^^^^^^^^^^^^^
 
-This module operates in two clock domains:
-   - **Sink clock domain** — The left side of the diagram operates in the sink clock domain.
-   - **Source clock domain** — The far-right output operates on a different clock (source clock).
+This module operates in three clock domains:
+
+- ``s_clk_domain`` (sink clock domain) — The AXI-Stream sink, channel combiner, bit width selector, packet forming and both sample counters.
+- ``m_clk_domain`` (source clock domain) — The AXI-Stream source. Data crosses into this domain through the ``source_ep_cdc`` asynchronous FIFO.
+- ``int_clk_domain`` (timestamp clock domain) — The PPS based timestamp logic (``timestamp_mixer``), present only when ``soc_has_timesource`` is enabled. The timestamp is used in ``s_clk_domain`` without synchronization, so both domains must use the same clock.
 
 
 .. _chnl_combiner:

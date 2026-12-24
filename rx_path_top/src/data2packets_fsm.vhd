@@ -39,11 +39,11 @@ entity DATA2PACKETS_FSM is
       -- Misc
       WR_DATA_COUNT_AXIS   : in    std_logic_vector(9 downto 0);
 
-      DBG_DROP_SAMPLES : out std_logic;
-      DBG_WR_HEADER    : out std_logic;
-      DBG_STATE        : out  std_logic_vector(3 downto 0);
-      DBG_WR_CNT       : out std_logic_vector(15 downto 0)
-
+      -- Debug
+      DBG_DROP_SAMPLES     : out   std_logic;
+      DBG_WR_HEADER        : out   std_logic;
+      DBG_STATE            : out   std_logic_vector(3 downto 0);
+      DBG_WR_CNT           : out   std_logic_vector(15 downto 0)
    );
 end entity DATA2PACKETS_FSM;
 
@@ -73,14 +73,12 @@ architecture ARCH of DATA2PACKETS_FSM is
 
 begin
 
-
-   DBG_STATE <=   x"0" when current_state = IDLE else 
-                  x"1" when current_state = DROP_SAMPLES else 
-                  x"2" when current_state = WR_HEADER else 
-                  x"3" when current_state = WR_PAYLOAD else 
-                  x"4" when current_state = PCT_END else 
+   DBG_STATE <=   x"0" when current_state = IDLE else
+                  x"1" when current_state = DROP_SAMPLES else
+                  x"2" when current_state = WR_HEADER else
+                  x"3" when current_state = WR_PAYLOAD else
+                  x"4" when current_state = PCT_END else
                   x"F";
-
 
    DBG_WR_CNT <= std_logic_vector(pct_wrcnt);
 
@@ -131,10 +129,11 @@ begin
                next_state <= IDLE;
             end if;
 
-         -- Droping samples until there is enough space in buffer and making sure that whole frame of bit packed samples are droped.
+         -- Dropping samples until there is enough space in buffer and making sure that
+         -- whole frame of bit packed samples is dropped.
          when DROP_SAMPLES =>
 
-            if ((space_required <= MAX_BUFFER_WORDS)  and (S_AXIS_TVALID ='1') and (S_AXIS_TLAST = '1')) then
+            if ((space_required <= MAX_BUFFER_WORDS) and (S_AXIS_TVALID = '1') and (S_AXIS_TLAST = '1')) then
                next_state <= IDLE;
             else
                next_state <= DROP_SAMPLES;
@@ -161,7 +160,6 @@ begin
 
    end process FSM;
 
-
    DBG_DROP_SAMPLES <= '1' when (current_state = DROP_SAMPLES) else '0';
    DBG_WR_HEADER    <= '1' when (current_state = WR_HEADER)    else '0';
 
@@ -171,7 +169,8 @@ begin
       if (ARESET_N = '0') then
          m_axis_tvalid_reg <= '0';
       elsif rising_edge(ACLK) then
-         if (current_state = WR_HEADER or (current_state = WR_PAYLOAD and S_AXIS_TVALID='1' and s_axis_tready_reg='1')) then
+         if (current_state = WR_HEADER or
+             (current_state = WR_PAYLOAD and S_AXIS_TVALID = '1' and s_axis_tready_reg = '1')) then
             m_axis_tvalid_reg <= '1';
          else
             m_axis_tvalid_reg <= '0';
@@ -186,9 +185,11 @@ begin
       if (ARESET_N = '0') then
          s_axis_tready_reg <= '0';
       elsif rising_edge(ACLK) then
-         if ((current_state = WR_PAYLOAD and M_AXIS_TREADY = '1' and pct_wrcnt = 1) or current_state = DROP_SAMPLES) then
+         if ((current_state = WR_PAYLOAD and M_AXIS_TREADY = '1' and pct_wrcnt = 1) or
+             current_state = DROP_SAMPLES) then
             s_axis_tready_reg <= '1';
-         elsif (current_state = WR_PAYLOAD and S_AXIS_TVALID='1' and s_axis_tready_reg='1' and pct_wrcnt=unsigned(PCT_SIZE) - 1) then
+         elsif (current_state = WR_PAYLOAD and S_AXIS_TVALID = '1' and s_axis_tready_reg = '1' and
+                pct_wrcnt = unsigned(PCT_SIZE) - 1) then
             s_axis_tready_reg <= '0';
          else
             s_axis_tready_reg <= s_axis_tready_reg;
@@ -203,7 +204,8 @@ begin
       if (ARESET_N = '0') then
          pct_wrcnt <= (others => '0');
       elsif rising_edge(ACLK) then
-         if (current_state = WR_HEADER or (current_state = WR_PAYLOAD and S_AXIS_TVALID='1' and s_axis_tready_reg='1')) then
+         if (current_state = WR_HEADER or
+             (current_state = WR_PAYLOAD and S_AXIS_TVALID = '1' and s_axis_tready_reg = '1')) then
             pct_wrcnt <= pct_wrcnt + 1;
          elsif (current_state = PCT_END) then
             pct_wrcnt <= (others => '0');
@@ -220,7 +222,7 @@ begin
       if (ARESET_N = '0') then
          m_axis_tlast_reg <= '0';
       elsif rising_edge(ACLK) then
-         if (current_state = WR_PAYLOAD and pct_wrcnt=unsigned(PCT_SIZE) - 1) then
+         if (current_state = WR_PAYLOAD and pct_wrcnt = unsigned(PCT_SIZE) - 1) then
             m_axis_tlast_reg <= '1';
          else
             m_axis_tlast_reg <= '0';
@@ -258,5 +260,3 @@ begin
    M_AXIS_TLAST  <= m_axis_tlast_reg;
 
 end architecture ARCH;
-
-
