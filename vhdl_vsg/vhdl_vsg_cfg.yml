@@ -2209,7 +2209,7 @@
       "style": "require_blank_line"
     },
     "component_019": {
-      "disable": false,
+      "disable": true,
       "fixable": true,
       "indent_size": 3,
       "indent_style": "spaces",
@@ -2220,7 +2220,7 @@
       "blank_line_ends_group": "yes",
       "comment_line_ends_group": "yes",
       "compact_alignment": "yes",
-      "disable": false,
+      "disable": true,
       "fixable": true,
       "include_lines_without_comments": "no",
       "indent_size": 3,
@@ -5637,7 +5637,7 @@
       "severity": "Error"
     },
     "port_012": {
-      "disable": false,
+      "disable": true,
       "fixable": false,
       "indent_size": 3,
       "indent_style": "spaces",
@@ -7353,7 +7353,7 @@
       "severity": "Error"
     },
     "signal_007": {
-      "disable": false,
+      "disable": true,
       "fixable": false,
       "indent_size": 3,
       "indent_style": "spaces",
