@@ -723,8 +723,8 @@
         "keyword": {
           "after": "current",
           "token": "current",
-          "token_after_library_clause": "+1",
-          "token_if_no_matching_library_clause": "+1"
+          "token_after_library_clause": "current",
+          "token_if_no_matching_library_clause": "current"
         }
       },
       "variable_assignment_statement": {
@@ -1007,7 +1007,7 @@
       "severity": "Error"
     },
     "architecture_011": {
-      "case": "upper",
+      "case": "lower",
       "case_exceptions": [],
       "disable": false,
       "fixable": true,
@@ -1028,7 +1028,7 @@
       "severity": "Error"
     },
     "architecture_013": {
-      "case": "upper",
+      "case": "lower",
       "case_exceptions": [],
       "disable": false,
       "fixable": true,
@@ -1040,7 +1040,7 @@
       "suffix_exceptions": []
     },
     "architecture_014": {
-      "case": "upper",
+      "case": "lower",
       "case_exceptions": [],
       "disable": false,
       "fixable": true,
@@ -2111,7 +2111,7 @@
       "severity": "Error"
     },
     "component_008": {
-      "case": "upper",
+      "case": "lower",
       "case_exceptions": [],
       "disable": false,
       "fixable": true,
@@ -2516,7 +2516,9 @@
       "indent_size": 3,
       "indent_style": "spaces",
       "phase": 6,
-      "prefix_exceptions": [],
+      "prefix_exceptions": [
+        "c_"
+      ],
       "severity": "Error",
       "suffix_exceptions": []
     },
@@ -3055,7 +3057,7 @@
       "severity": "Error"
     },
     "entity_008": {
-      "case": "upper",
+      "case": "lower",
       "case_exceptions": [],
       "disable": false,
       "fixable": true,
@@ -3093,7 +3095,7 @@
       "severity": "Error"
     },
     "entity_012": {
-      "case": "upper",
+      "case": "lower",
       "case_exceptions": [],
       "disable": false,
       "fixable": true,
@@ -3656,7 +3658,7 @@
       "style": "require_blank_line"
     },
     "generate_005": {
-      "case": "upper",
+      "case": "lower",
       "case_exceptions": [],
       "disable": false,
       "fixable": true,
@@ -3720,7 +3722,7 @@
       "severity": "Error"
     },
     "generate_012": {
-      "case": "upper",
+      "case": "lower",
       "case_exceptions": [],
       "disable": false,
       "fixable": true,
@@ -3944,7 +3946,9 @@
       "indent_size": 3,
       "indent_style": "spaces",
       "phase": 6,
-      "prefix_exceptions": [],
+      "prefix_exceptions": [
+        "g_"
+      ],
       "severity": "Error",
       "suffix_exceptions": []
     },
@@ -4064,7 +4068,9 @@
       "indent_size": 3,
       "indent_style": "spaces",
       "phase": 6,
-      "prefix_exceptions": [],
+      "prefix_exceptions": [
+        "g_"
+      ],
       "severity": "Error",
       "suffix_exceptions": []
     },
@@ -4152,7 +4158,7 @@
       "severity": "Error"
     },
     "if_002": {
-      "disable": false,
+      "disable": true,
       "fixable": true,
       "indent_size": 3,
       "indent_style": "spaces",
@@ -4498,7 +4504,7 @@
       "suffix_exceptions": []
     },
     "instantiation_009": {
-      "case": "upper",
+      "case": "lower",
       "case_exceptions": [],
       "disable": false,
       "fixable": true,
@@ -4636,7 +4642,8 @@
       "indent_style": "spaces",
       "phase": 7,
       "prefixes": [
-        "inst"
+        "inst",
+        "dut"
       ],
       "severity": "Error"
     },
@@ -6474,7 +6481,7 @@
       "severity": "Error"
     },
     "process_017": {
-      "case": "upper",
+      "case": "lower",
       "case_exceptions": [],
       "disable": false,
       "fixable": true,
@@ -6495,7 +6502,7 @@
       "severity": "Error"
     },
     "process_019": {
-      "case": "upper",
+      "case": "lower",
       "case_exceptions": [],
       "disable": false,
       "fixable": true,
@@ -7644,7 +7651,9 @@
       "indent_size": 3,
       "indent_style": "spaces",
       "phase": 6,
-      "prefix_exceptions": [],
+      "prefix_exceptions": [
+        "t_"
+      ],
       "severity": "Error",
       "suffix_exceptions": []
     },
@@ -8183,6 +8192,12 @@
       "indent_style": "spaces",
       "phase": 3,
       "severity": "Error"
+    },
+    "index_constraint_100": {
+      "disable": true
+    },
+    "instantiation_036": {
+      "disable": true
     }
   }
 }

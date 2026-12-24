@@ -53,9 +53,25 @@ the guidelines take precedence.
     ```vhdl
     type t_ERR_COUNT is array (0 to 3) of std_logic_vector(7 downto 0);
     ```
-- **Resets** - active hight reset should be named **reset** or **rst**, active low resets - **reset_n** or **rst_n**
+- **Ports** should be uppercase, including clocks and resets
+    #### Example: 
+    ```vhdl
+    CLK            : in    std_logic;
+    RESET_N        : in    std_logic;
+    S_AXIS_TDATA   : in    std_logic_vector(g_DATA_WIDTH - 1 downto 0);
+    ```
+- **Entities, architectures and labels** (process, generate) should be lowercase
+    #### Example: 
+    ```vhdl
+    entity my_module is
+    ```
+- **Internal signals** should be lowercase
 
-- **Clocks** - single clock domain modules should use **clk** name for clock, multiple domain modules should have domain name and ***_clk** ending. 
+- **Resets** - active high reset should be named **reset** or **rst**, active low resets - **reset_n** or **rst_n** (**RESET**, **RST**, **RESET_N** or **RST_N** when it is a port)
+
+- **Clocks** - single clock domain modules should use **clk** name for clock, multiple domain modules should have domain name and ***_clk** ending (**CLK** and ***_CLK** when it is a port)
+
+The naming rules apply to new and modified modules. Existing modules keep their names until they are reformatted.
 
 ## 3. Packages and libraries
 
