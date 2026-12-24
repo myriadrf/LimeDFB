@@ -1,83 +1,106 @@
-LIBRARY IEEE;
-USE IEEE.STD_LOGIC_1164.ALL;
+library IEEE;
+use ieee.std_logic_1164.all;
 
-ENTITY nr_sqroot IS
-	GENERIC (
-		mul_n : NATURAL := 18;
-		root : BOOLEAN);
-	PORT (
-		clk, reset_n, data_valid : IN STD_LOGIC;
-		A_in : IN STD_LOGIC_VECTOR(2 * mul_n - 1 DOWNTO 0);
-		B_out : OUT STD_LOGIC_VECTOR(mul_n - 1 DOWNTO 0));
-END nr_sqroot;
+entity nr_sqroot is
+   generic (
+      g_MUL_N : natural := 18;
+      g_ROOT  : boolean
+   );
+   port (
+      CLK        : in    std_logic;
+      RESET_N    : in    std_logic;
+      DATA_VALID : in    std_logic;
+      A_IN       : in    std_logic_vector(2 * g_MUL_N - 1 downto 0);
+      B_OUT      : out   std_logic_vector(g_MUL_N - 1 downto 0)
+   );
+end entity nr_sqroot;
 
-ARCHITECTURE nr_sqroot1 OF nr_sqroot IS
+architecture nr_sqroot1 of nr_sqroot is
 
-	COMPONENT adder IS
-		GENERIC (
-			res_n : NATURAL := mul_n;
-			op_n : NATURAL := mul_n;
-			addi : NATURAL := 1);
-		PORT (
-			dataa : IN STD_LOGIC_VECTOR (op_n - 1 DOWNTO 0);
-			datab : IN STD_LOGIC_VECTOR (op_n - 1 DOWNTO 0);
-			res : OUT STD_LOGIC_VECTOR (res_n - 1 DOWNTO 0));
-	END COMPONENT adder;
+   component adder is
+      generic (
+         g_RES_N : natural := g_MUL_N;
+         g_OP_N  : natural := g_MUL_N;
+         g_ADDI  : natural := 1
+      );
+      port (
+         DATAA : in    std_logic_vector (g_OP_N - 1 downto 0);
+         DATAB : in    std_logic_vector (g_OP_N - 1 downto 0);
+         RES   : out   std_logic_vector (g_RES_N - 1 downto 0)
+      );
+   end component adder;
 
-	TYPE marray19x20 IS ARRAY (mul_n DOWNTO 0) OF STD_LOGIC_VECTOR(mul_n + 1 DOWNTO 0);
-	SIGNAL ax, bx, cx : marray19x20;
+   type t_MARRAY19X20 is array (g_MUL_N downto 0) of std_logic_vector(g_MUL_N + 1 downto 0);
 
-	TYPE marray19x18 IS ARRAY (mul_n DOWNTO 0) OF STD_LOGIC_VECTOR(mul_n - 1 DOWNTO 0);
-	SIGNAL B, C : marray19x18;
+   signal ax       : t_MARRAY19X20;
+   signal bx       : t_MARRAY19X20;
+   signal cx       : t_MARRAY19X20;
 
-	TYPE marray19x56 IS ARRAY (mul_n DOWNTO 0) OF STD_LOGIC_VECTOR(3 * mul_n + 1 DOWNTO 0); --39 
-	SIGNAL A : marray19x56;
-	CONSTANT zero : STD_LOGIC_VECTOR(mul_n + 1 DOWNTO 0) := (OTHERS => '0');
+   type t_MARRAY19X18 is array (g_MUL_N downto 0) of std_logic_vector(g_MUL_N - 1 downto 0);
 
-BEGIN
+   signal b, c     : t_MARRAY19X18;
 
-	PROCESS (clk, reset_n) IS
-	BEGIN
-		IF reset_n = '0' THEN
-			B_out <= (OTHERS => '0');
-		ELSIF clk'event AND clk = '1' THEN
-			IF data_valid = '1' THEN
-				IF (root = true) THEN
-					B_out <= B(mul_n);
-				ELSE
-					B_out <= C(mul_n);
-				END IF;
-			END IF;
-		END IF;
-	END PROCESS;
+   type t_MARRAY19X56 is array (g_MUL_N downto 0) of std_logic_vector(3 * g_MUL_N + 1 downto 0); -- 39
 
-	A(0) <= zero & A_in;
-	B(0) <= (OTHERS => '0');
-	C(0) <= A_in(2 * mul_n - 1 DOWNTO mul_n);
+   signal   a      : t_MARRAY19X56;
+   constant c_ZERO : std_logic_vector(g_MUL_N + 1 downto 0) := (others => '0');
 
-	lab : FOR i IN 1 TO mul_n GENERATE
+begin
 
-		ax(i) <= A(i - 1)(3 * mul_n + 1 DOWNTO 2 * mul_n);
-		bx(i) <= B(i - 1) & "01";
+   b_out_proc : process (CLK, RESET_N) is
+   begin
 
-		Adder1 : adder GENERIC MAP(res_n => mul_n + 2, op_n => mul_n + 2, addi => 0)
-		PORT MAP(dataa => ax(i), datab => bx(i), res => cx(i));
+      if RESET_N = '0' then
+         B_OUT <= (others => '0');
+      elsif CLK'event and CLK = '1' then
+         if DATA_VALID = '1' then
+            if (g_ROOT = true) then
+               B_OUT <= b(g_MUL_N);
+            else
+               B_OUT <= c(g_MUL_N);
+            end if;
+         end if;
+      end if;
 
-		PROCESS (clk) IS
-		BEGIN
-			IF clk'event AND clk = '1' THEN
-				IF data_valid = '1' THEN
-					C(i) <= C(i - 1);
-					IF cx(i)(mul_n + 1) = '0' THEN
-						A(i) <= cx(i)(mul_n - 1 DOWNTO 0) & A(i - 1)(2 * mul_n - 1 DOWNTO 0) & "00";
-						B(i) <= B(i - 1)(mul_n - 2 DOWNTO 0) & '1';
-					ELSE
-						A(i) <= A(i - 1)(3 * mul_n - 1 DOWNTO 0) & "00";
-						B(i) <= B(i - 1)(mul_n - 2 DOWNTO 0) & '0';
-					END IF;
-				END IF;
-			END IF;
-		END PROCESS;
-	END GENERATE;
+   end process b_out_proc;
 
-END nr_sqroot1;
+   a(0) <= c_ZERO & A_IN;
+   b(0) <= (others => '0');
+   c(0) <= A_IN(2 * g_MUL_N - 1 downto g_MUL_N);
+
+   lab : for i in 1 to g_MUL_N generate
+
+      ax(i) <= a(i - 1)(3 * g_MUL_N + 1 downto 2 * g_MUL_N);
+      bx(i) <= b(i - 1) & "01";
+
+      inst_adder1 : adder
+         generic map (
+            g_RES_N => g_MUL_N + 2, g_OP_N => g_MUL_N + 2, g_ADDI => 0
+         )
+         port map (
+            DATAA => ax(i),
+            DATAB => bx(i),
+            RES   => cx(i)
+         );
+
+      c_proc : process (CLK) is
+      begin
+
+         if CLK'event and CLK = '1' then
+            if DATA_VALID = '1' then
+               c(i) <= c(i - 1);
+               if cx(i)(g_MUL_N + 1) = '0' then
+                  a(i) <= cx(i)(g_MUL_N - 1 downto 0) & a(i - 1)(2 * g_MUL_N - 1 downto 0) & "00";
+                  b(i) <= b(i - 1)(g_MUL_N - 2 downto 0) & '1';
+               else
+                  a(i) <= a(i - 1)(3 * g_MUL_N - 1 downto 0) & "00";
+                  b(i) <= b(i - 1)(g_MUL_N - 2 downto 0) & '0';
+               end if;
+            end if;
+         end if;
+
+      end process c_proc;
+
+   end generate lab;
+
+end architecture nr_sqroot1;

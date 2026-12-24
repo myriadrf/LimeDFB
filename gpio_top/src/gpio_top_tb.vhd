@@ -11,29 +11,29 @@
 -- ----------------------------------------------------------------------------
 
 library ieee;
-   use ieee.std_logic_1164.all;
-   use ieee.numeric_std.all;
-   use std.env.finish;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use std.env.finish;
 -- ----------------------------------------------------------------------------
 -- Entity declaration
 -- ----------------------------------------------------------------------------
 
-entity GPIO_TOP_TB is
-end entity GPIO_TOP_TB;
+entity gpio_top_tb is
+end entity gpio_top_tb;
 
-architecture TB of GPIO_TOP_TB is
+architecture tb of gpio_top_tb is
 
-   constant C_GPIO_WIDTH      : integer := 12;
-   signal   gpio_dir          : std_logic_vector(C_GPIO_WIDTH - 1 downto 0);
-   signal   gpio_out_val      : std_logic_vector(C_GPIO_WIDTH - 1 downto 0);
-   signal   gpio_in_val       : std_logic_vector(C_GPIO_WIDTH - 1 downto 0);
-   signal   gpio_override     : std_logic_vector(C_GPIO_WIDTH - 1 downto 0);
-   signal   gpio_override_val : std_logic_vector(C_GPIO_WIDTH - 1 downto 0);
-   signal   gpio_i            : std_logic_vector(C_GPIO_WIDTH - 1 downto 0);
-   signal   gpio_o            : std_logic_vector(C_GPIO_WIDTH - 1 downto 0);
-   signal   gpio_t            : std_logic_vector(C_GPIO_WIDTH - 1 downto 0);
+   constant c_GPIO_WIDTH      : integer := 12;
+   signal   gpio_dir          : std_logic_vector(c_GPIO_WIDTH - 1 downto 0);
+   signal   gpio_out_val      : std_logic_vector(c_GPIO_WIDTH - 1 downto 0);
+   signal   gpio_in_val       : std_logic_vector(c_GPIO_WIDTH - 1 downto 0);
+   signal   gpio_override     : std_logic_vector(c_GPIO_WIDTH - 1 downto 0);
+   signal   gpio_override_val : std_logic_vector(c_GPIO_WIDTH - 1 downto 0);
+   signal   gpio_i            : std_logic_vector(c_GPIO_WIDTH - 1 downto 0);
+   signal   gpio_o            : std_logic_vector(c_GPIO_WIDTH - 1 downto 0);
+   signal   gpio_t            : std_logic_vector(c_GPIO_WIDTH - 1 downto 0);
 
-   signal test_val            : std_logic_vector(C_GPIO_WIDTH - 1 downto 0);
+   signal test_val            : std_logic_vector(c_GPIO_WIDTH - 1 downto 0);
    -- no functionality, intended to make it easier to interpret waveforms manually
    signal checking            : std_logic;
    signal output_test         : std_logic;
@@ -44,7 +44,7 @@ begin
 
    inst_dut : entity work.gpio_top
       generic map (
-         G_GPIO_WIDTH => C_GPIO_WIDTH
+         g_GPIO_WIDTH => C_GPIO_WIDTH
       )
       port map (
          GPIO_DIR          => gpio_dir,
@@ -58,7 +58,7 @@ begin
 
       );
 
-   TEST_PROC : process is
+   test_proc : process is
    begin
 
       -- default values
@@ -78,7 +78,7 @@ begin
       -------------------------------------------------------------
       output_test <= '1';
 
-      normal_output_test_loop : for i in 0 to C_GPIO_WIDTH - 1 loop
+      normal_output_test_loop : for i in 0 to c_GPIO_WIDTH - 1 loop
 
          test_val     <= (others => '0');
          test_val(i)  <= '1';
@@ -105,10 +105,10 @@ begin
       --- Testing gpio output override
       ---------------------------------------------------------------
       override_test <= '1';
-      gpio_override  <= (others => '1');     -- override all outputs
-      gpio_out_val   <= (others => '1');     -- set constant gpio_out value
+      gpio_override <= (others => '1');      -- override all outputs
+      gpio_out_val  <= (others => '1');      -- set constant gpio_out value
 
-      override_output_test_loop : for i in 0 to C_GPIO_WIDTH - 1 loop
+      override_output_test_loop : for i in 0 to c_GPIO_WIDTH - 1 loop
 
          test_val          <= (others => '0');
          test_val(i)       <= '1';
@@ -144,7 +144,7 @@ begin
       gpio_dir          <= (others => '1');  -- all gpios set to input
       input_test        <= '1';
 
-      input_test_loop : for i in 0 to C_GPIO_WIDTH - 1 loop
+      input_test_loop : for i in 0 to c_GPIO_WIDTH - 1 loop
 
          test_val    <= (others => '0');
          test_val(i) <= '1';
@@ -167,6 +167,6 @@ begin
       finish;
       wait;
 
-   end process TEST_PROC;
+   end process test_proc;
 
-end architecture TB;
+end architecture tb;

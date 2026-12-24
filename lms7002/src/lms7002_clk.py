@@ -94,26 +94,26 @@ class LMS7002CLK_Lattice(LMS7002CLKBase):
             ],
 
             # Clk/Reset.
-            i_clk              = ClockSignal("lms_rx"),
-            i_reset_n          = ~ResetSignal("lms_rx"),
+            i_CLK              = ClockSignal("lms_rx"),
+            i_RESET_N          = ~ResetSignal("lms_rx"),
 
             #
-            i_delay_en         = phcfg_start_sync,
-            i_delay_sel        = self.delay_ctrl_sel,
-            i_delay_dir        = phcfg_updn_sync,
-            i_delay_mode       = phcfg_mode_sync,
-            o_delay_done       = self.delay_ctrl_done,
-            o_delay_error      = self.delay_ctrl_error,
+            i_DELAY_EN         = phcfg_start_sync,
+            i_DELAY_SEL        = self.delay_ctrl_sel,
+            i_DELAY_DIR        = phcfg_updn_sync,
+            i_DELAY_MODE       = phcfg_mode_sync,
+            o_DELAY_DONE       = self.delay_ctrl_done,
+            o_DELAY_ERROR      = self.delay_ctrl_error,
 
             # signals from sample compare module (required for automatic phase searching)
-            o_smpl_cmp_en      = self.smpl_cmp_en,
-            i_smpl_cmp_done    = self.smpl_cmp_done,
-            i_smpl_cmp_error   = self.smpl_cmp_error,
-            o_smpl_cmp_cnt     = Open(), # Port actually unused inside vhdl module
+            o_SMPL_CMP_EN      = self.smpl_cmp_en,
+            i_SMPL_CMP_DONE    = self.smpl_cmp_done,
+            i_SMPL_CMP_ERROR   = self.smpl_cmp_error,
+            o_SMPL_CMP_CNT     = Open(), # Port actually unused inside vhdl module
 
-            o_delayf_loadn     = self.inst1_delayf_loadn,
-            o_delayf_move      = self.inst1_delayf_move,
-            o_delayf_direction = Open(),
+            o_DELAYF_LOADN     = self.inst1_delayf_loadn,
+            o_DELAYF_MOVE      = self.inst1_delayf_move,
+            o_DELAYF_DIRECTION = Open(),
         )
 
         # Host sets CNT_IND = clockIndex + 2: TX (clockIndex=1) -> 0b0011 -> FCLK1 (0),

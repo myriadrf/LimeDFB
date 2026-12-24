@@ -84,19 +84,19 @@ class NCO8lut(LiteXModule):
 
         # Assign ports
         self.params_ios.update(
-            i_clk        = ClockSignal(m_clk_domain),
-            i_nrst       = nrst,
-            i_en         = en,
-            i_swapiq     = swapiq,
-            i_mode       = mode,
-            i_newnco     = newnco,
-            i_ldi        = ldi,
-            i_ldq        = ldq,
-            i_diq        = diq,
-            i_fcw        = fcw,
-            i_fullscaleo = fullscaleo,
-            o_yi         = yi,
-            o_yq         = yq,
+            i_CLK        = ClockSignal(m_clk_domain),
+            i_NRST       = nrst,
+            i_EN         = en,
+            i_SWAPIQ     = swapiq,
+            i_MODE       = mode,
+            i_NEWNCO     = newnco,
+            i_LDI        = ldi,
+            i_LDQ        = ldq,
+            i_DIQ        = diq,
+            i_FCW        = fcw,
+            i_FULLSCALEO = fullscaleo,
+            o_YI         = yi,
+            o_YQ         = yq,
 
         )
 

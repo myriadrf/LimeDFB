@@ -12,16 +12,16 @@
 -- ----------------------------------------------------------------------------
 
 library ieee;
-   use ieee.std_logic_1164.all;
-   use ieee.numeric_std.all;
-   use IEEE.math_real.all;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use ieee.math_real.all;
 -- ----------------------------------------------------------------------------
 -- Entity declaration
 -- ----------------------------------------------------------------------------
 
-entity PCT2DATA_BUF_RD is
+entity pct2data_buf_rd is
    generic (
-      G_BUFF_COUNT   : integer := 4      -- 2,4 valid values
+      g_BUFF_COUNT   : integer := 4      -- 2,4 valid values
    );
    port (
       RESET_N                       : in    std_logic;
@@ -29,11 +29,11 @@ entity PCT2DATA_BUF_RD is
       AXIS_ACLK                     : in    std_logic;
 
       S_AXIS_ARESET_N               : in    std_logic;
-      S_AXIS_BUF_RESET_N            : out   std_logic_vector(G_BUFF_COUNT - 1 downto 0);
-      S_AXIS_TVALID                 : in    std_logic_vector(G_BUFF_COUNT - 1 downto 0);
+      S_AXIS_BUF_RESET_N            : out   std_logic_vector(g_BUFF_COUNT - 1 downto 0);
+      S_AXIS_TVALID                 : in    std_logic_vector(g_BUFF_COUNT - 1 downto 0);
       S_AXIS_TDATA                  : in    std_logic_vector(127 downto 0);
-      S_AXIS_TREADY                 : out   std_logic_vector(G_BUFF_COUNT - 1 downto 0);
-      S_AXIS_TLAST                  : in    std_logic_vector(G_BUFF_COUNT - 1 downto 0);
+      S_AXIS_TREADY                 : out   std_logic_vector(g_BUFF_COUNT - 1 downto 0);
+      S_AXIS_TLAST                  : in    std_logic_vector(g_BUFF_COUNT - 1 downto 0);
 
       M_AXIS_ARESET_N               : in    std_logic;
       M_AXIS_TVALID                 : out   std_logic;
@@ -41,7 +41,7 @@ entity PCT2DATA_BUF_RD is
       M_AXIS_TREADY                 : in    std_logic;
       M_AXIS_TLAST                  : out   std_logic;
 
-      CURR_BUF_INDEX                : out   std_logic_vector(natural(ceil(log2(real(G_BUFF_COUNT))))-1 downto 0);
+      CURR_BUF_INDEX                : out   std_logic_vector(natural(ceil(log2(real(g_BUFF_COUNT)))) - 1 downto 0);
 
       SYNCH_DIS                     : in    std_logic;
       SAMPLE_NR                     : in    std_logic_vector(63 downto 0);
@@ -49,47 +49,47 @@ entity PCT2DATA_BUF_RD is
       PCT_LOSS_FLG_CLR              : in    std_logic;
 
       -- debug
-      conn_buf_o                    : out   std_logic
+      CONN_BUF_O                    : out   std_logic
    );
-end entity PCT2DATA_BUF_RD;
+end entity pct2data_buf_rd;
 
 -- ----------------------------------------------------------------------------
 -- Architecture
 -- ----------------------------------------------------------------------------
 
-architecture ARCH of PCT2DATA_BUF_RD is
+architecture arch of pct2data_buf_rd is
 
-   type T_STATE is (RESET_STATE, WAIT_HEADER, HEADER, DATA, SW_BUF, CLR_BUF);
+   type t_STATE is (RESET_STATE, WAIT_HEADER, HEADER, DATA, SW_BUF, CLR_BUF);
 
-   signal state                        : T_STATE;
-   signal curbuf                       : integer range 0 to G_BUFF_COUNT - 1;
-   signal conn_buf                     : std_logic;
-   signal int_rst                      : std_logic;
+   signal state                          : t_STATE;
+   signal curbuf                         : integer range 0 to g_BUFF_COUNT - 1;
+   signal conn_buf                       : std_logic;
+   signal int_rst                        : std_logic;
 
-   signal int_s_axis_tready            : std_logic_vector(G_BUFF_COUNT - 1 downto 0);
+   signal int_s_axis_tready              : std_logic_vector(g_BUFF_COUNT - 1 downto 0);
 
-   signal s_axis_tready_override       : std_logic;
+   signal s_axis_tready_override         : std_logic;
 
-   signal compare_less                 : std_logic;
-   signal compare_equal                : std_logic;
+   signal compare_less                   : std_logic;
+   signal compare_equal                  : std_logic;
 
-   signal pct_loss_flg_int             : std_logic;
+   signal pct_loss_flg_int               : std_logic;
 
-   constant CURBUF_WIDTH               : natural := natural(ceil(log2(real(G_BUFF_COUNT))));
+   constant c_CURBUF_WIDTH               : natural := natural(ceil(log2(real(g_BUFF_COUNT))));
 
 begin
 
-   CURR_BUF_INDEX <= std_logic_vector(to_unsigned(curbuf, CURBUF_WIDTH));
-   conn_buf_o     <= conn_buf;
+   CURR_BUF_INDEX <= std_logic_vector(to_unsigned(curbuf, c_CURBUF_WIDTH));
+   CONN_BUF_O     <= conn_buf;
 
    int_rst <= RESET_N and M_AXIS_ARESET_N and S_AXIS_ARESET_N;
 
-   FSM : process (AXIS_ACLK, int_rst) is
+   fsm : process (AXIS_ACLK, int_rst) is
    begin
 
       if (int_rst = '0') then
-         state              <= RESET_STATE;
-         S_AXIS_BUF_RESET_N <= (others => '0');
+         state                  <= RESET_STATE;
+         S_AXIS_BUF_RESET_N     <= (others => '0');
          s_axis_tready_override <= '0';
          conn_buf               <= '0';
          curbuf                 <= 0;
@@ -144,7 +144,7 @@ begin
                end if;
 
             when SW_BUF =>
-               if (curbuf >=  G_BUFF_COUNT - 1) then
+               if (curbuf >= g_BUFF_COUNT - 1) then
                   curbuf <= 0;
                else
                   curbuf <= curbuf + 1;
@@ -158,13 +158,13 @@ begin
 
       end if;
 
-   end process FSM;
+   end process fsm;
 
    ---------------------------------------------------------------------------
    ---- Generate pct_loss_flg_int
    ---- pct_loss_flg_int stays on only during the CLR_BUF state
    ---------------------------------------------------------------------------
-   CHECK_BUF_RESET_PROC : process (AXIS_ACLK, int_rst) is
+   check_buf_reset_proc : process (AXIS_ACLK, int_rst) is
 
       variable clr_req : std_logic; -- flag clear request received
 
@@ -184,13 +184,13 @@ begin
          end if;
       end if;
 
-   end process CHECK_BUF_RESET_PROC;
+   end process check_buf_reset_proc;
 
    ---------------------------------------------------------------------------
    ---- This process makes sure that pct_loss_flg remains set for as long as
    ---- a clear flag is not received
    -----------------------------------------------------------------------------
-   GEN_PCT_LOSS_FLG_PROC : process (AXIS_ACLK, int_rst) is
+   gen_pct_loss_flg_proc : process (AXIS_ACLK, int_rst) is
    begin
 
       if (int_rst = '0') then
@@ -205,7 +205,7 @@ begin
          end if;
       end if;
 
-   end process GEN_PCT_LOSS_FLG_PROC;
+   end process gen_pct_loss_flg_proc;
 
    -----------------------------------------------------------------------------
    -- Compare timestamps
@@ -213,7 +213,7 @@ begin
    -- Sets compare_less and compare_equal signals when state is WAIT_HEADER
    -- and current buffer's tvalid signal is high
    -----------------------------------------------------------------------------
-   TS_CMP : process (AXIS_ACLK, int_rst) is
+   ts_cmp : process (AXIS_ACLK, int_rst) is
    begin
 
       if (int_rst = '0') then
@@ -225,7 +225,7 @@ begin
          compare_less  <= '0';
          compare_equal <= '0';
          -- Check if state is WAIT_HEADER and current buffer's tvalid signal is high
-         if (state = WAIT_HEADER and S_AXIS_TVALID(curbuf) = '1') then 
+         if (state = WAIT_HEADER and S_AXIS_TVALID(curbuf) = '1') then
             -- Compare timestamps and set compare_less and compare_equal signals accordingly
             if (unsigned(S_AXIS_TDATA(127 downto 64)) < unsigned(SAMPLE_NR)) then
                compare_less <= '1';
@@ -235,7 +235,7 @@ begin
          end if;
       end if;
 
-   end process TS_CMP;
+   end process ts_cmp;
 
    -- Output current buffer's data, last and valid signals to M_AXIS
    M_AXIS_TDATA  <= S_AXIS_TDATA;                                     -- Output current buffer's data to M_AXIS
@@ -244,13 +244,13 @@ begin
    M_AXIS_TVALID <= S_AXIS_TVALID(curbuf) when (conn_buf = '1') else  -- Output current buffer's valid signal to M_AXIS if connected
                     '0';                                              -- Otherwise, output 0
 
-   GEN_ASSIGN_READY : for i in 0 to G_BUFF_COUNT - 1 generate
+   gen_assign_ready : for i in 0 to G_BUFF_COUNT - 1 generate
       -- Assign M_AXIS ready signal to internal signal if connected and it is the current buffer
       int_s_axis_tready(i) <= M_AXIS_TREADY when (conn_buf = '1' and curbuf = i) else
                               '0';  -- Otherwise, output 0
       -- Output current buffer's ready signal to S_AXIS or override it if current buffer is connected
       S_AXIS_TREADY(i) <= int_s_axis_tready(i) or s_axis_tready_override when curbuf = i else
                           '0';  -- Otherwise, output 0
-   end generate GEN_ASSIGN_READY;
+   end generate gen_assign_ready;
 
-end architecture ARCH;
+end architecture arch;

@@ -1,146 +1,176 @@
--- ----------------------------------------------------------------------------	
--- FILE:	nr_fircms
--- DESCRIPTION:	Serial configuration interface FIR Coeffitient Memory.
+-- ----------------------------------------------------------------------------
+-- FILE:  nr_fircms
+-- DESCRIPTION:  Serial configuration interface FIR Coeffitient Memory.
 -- DATE:
--- AUTHOR(s):	
--- REVISIONS:	
--- ----------------------------------------------------------------------------	
+-- AUTHOR(s):
+-- REVISIONS:
+-- ----------------------------------------------------------------------------
 
-LIBRARY ieee;
-USE ieee.std_logic_1164.ALL;
-USE ieee.numeric_std.ALL;
-USE work.nr_mem_package.ALL;
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use work.nr_mem_package.all;
 
 -- ----------------------------------------------------------------------------
 -- Entity declaration
 -- ----------------------------------------------------------------------------
-ENTITY nr_fircms IS
-    PORT (
-        -- Address and location of this module
-        -- These signals will be hard wired at the top level
-        maddress : IN STD_LOGIC_VECTOR(8 DOWNTO 0);
-        mimo_en : IN STD_LOGIC;
 
-        -- Serial port A IOs
-        sdin : IN STD_LOGIC; -- Data in
-        sclk : IN STD_LOGIC; -- Data clock
-        sen : IN STD_LOGIC; -- Enable signal (active low)
-        sdout : OUT STD_LOGIC; -- Data out
+entity nr_fircms is
+   port (
+      -- Address and location of this module
+      -- These signals will be hard wired at the top level
+      MADDRESS : in    std_logic_vector(8 downto 0);
+      MIMO_EN  : in    std_logic;
 
-        -- Signals coming from the pins or top level serial interface
-        hreset : IN STD_LOGIC; -- Hard reset signal, resets everything		
-        oen : OUT STD_LOGIC;
-        di : OUT marray16x16
-    );
-END nr_fircms;
+      -- Serial port A IOs
+      SDIN     : in    std_logic; -- Data in
+      SCLK     : in    std_logic; -- Data clock
+      SEN      : in    std_logic; -- Enable signal (active low)
+      SDOUT    : out   std_logic; -- Data out
+
+      -- Signals coming from the pins or top level serial interface
+      HRESET   : in    std_logic; -- Hard reset signal, resets everything
+      OEN      : out   std_logic;
+      DI       : out   t_marray16x16
+   );
+end entity nr_fircms;
 
 -- ----------------------------------------------------------------------------
 -- Architecture
 -- ----------------------------------------------------------------------------
-ARCHITECTURE nr_fircms_arch OF nr_fircms IS
-    SIGNAL inst_reg : STD_LOGIC_VECTOR(15 DOWNTO 0); -- Instruction register
-    SIGNAL inst_reg_en : STD_LOGIC;
 
-    SIGNAL din_reg : STD_LOGIC_VECTOR(15 DOWNTO 0); -- Data in register
-    SIGNAL din_reg_en : STD_LOGIC;
+architecture nr_fircms_arch of nr_fircms is
 
-    SIGNAL dout_reg : STD_LOGIC_VECTOR(15 DOWNTO 0); -- Data out register
-    SIGNAL dout_reg_sen, dout_reg_len : STD_LOGIC;
+   signal inst_reg                   : std_logic_vector(15 downto 0); -- Instruction register
+   signal inst_reg_en                : std_logic;
 
-    SIGNAL mem : marray32x16; -- RAM memory
-    SIGNAL mem_we : STD_LOGIC;
+   signal din_reg                    : std_logic_vector(15 downto 0); -- Data in register
+   signal din_reg_en                 : std_logic;
 
-    SIGNAL oe : STD_LOGIC; -- Tri state buffers control 
+   signal dout_reg                   : std_logic_vector(15 downto 0); -- Data out register
+   signal dout_reg_sen, dout_reg_len : std_logic;
 
-    USE work.mcfg_components.mcfg64wm_fsm;
+   signal mem                        : t_marray32x16;                 -- RAM memory
+   signal mem_we                     : std_logic;
+
+   signal oe                         : std_logic;                     -- Tri state buffers control
+   use work.mcfg_components.mcfg64wm_fsm;
     FOR ALL : mcfg64wm_fsm USE ENTITY work.mcfg64wm_fsm(mcfg64wm_fsm_arch);
-BEGIN
-    -- ---------------------------------------------------------------------------------------------
-    -- Finite state machines
-    -- ---------------------------------------------------------------------------------------------
-    fsm : mcfg64wm_fsm PORT MAP(
-        address => maddress, mimo_en => mimo_en, inst_reg => inst_reg, sclk => sclk, sen => sen, reset => hreset,
-        inst_reg_en => inst_reg_en, din_reg_en => din_reg_en, dout_reg_sen => dout_reg_sen,
-        dout_reg_len => dout_reg_len, mem_we => mem_we, oe => oe, stateo => OPEN);
 
-    -- ---------------------------------------------------------------------------------------------
-    -- Instruction register
-    -- ---------------------------------------------------------------------------------------------
-    inst_reg_proc : PROCESS (sclk, hreset)
-        VARIABLE i : INTEGER;
-    BEGIN
-        IF hreset = '0' THEN
-            inst_reg <= (OTHERS => '0');
-        ELSIF sclk'event AND sclk = '1' THEN
-            IF inst_reg_en = '1' THEN
-                FOR i IN 15 DOWNTO 1 LOOP
-                    inst_reg(i) <= inst_reg(i - 1);
-                END LOOP;
-                inst_reg(0) <= sdin;
-            END IF;
-        END IF;
-    END PROCESS inst_reg_proc;
+begin
 
-    -- ---------------------------------------------------------------------------------------------
-    -- Data input register
-    -- ---------------------------------------------------------------------------------------------
-    din_reg_proc : PROCESS (sclk, hreset)
-        VARIABLE i : INTEGER;
-    BEGIN
-        IF hreset = '0' THEN
-            din_reg <= (OTHERS => '0');
-        ELSIF sclk'event AND sclk = '1' THEN
-            IF din_reg_en = '1' THEN
-                FOR i IN 15 DOWNTO 1 LOOP
-                    din_reg(i) <= din_reg(i - 1);
-                END LOOP;
-                din_reg(0) <= sdin;
-            END IF;
-        END IF;
-    END PROCESS din_reg_proc;
+   -- ---------------------------------------------------------------------------------------------
+   -- Finite state machines
+   -- ---------------------------------------------------------------------------------------------
+   inst_fsm : mcfg64wm_fsm
+      port map (
+         ADDRESS      => MADDRESS,
+         MIMO_EN      => MIMO_EN,
+         INST_REG     => inst_reg,
+         SCLK         => SCLK,
+         SEN          => SEN,
+         RESET        => HRESET,
+         INST_REG_EN  => inst_reg_en,
+         DIN_REG_EN   => din_reg_en,
+         DOUT_REG_SEN => dout_reg_sen,
+         DOUT_REG_LEN => dout_reg_len,
+         MEM_WE       => mem_we,
+         OE           => oe,
+         STATEO       => OPEN
+      );
 
-    -- ---------------------------------------------------------------------------------------------
-    -- Data output register
-    -- ---------------------------------------------------------------------------------------------
-    dout_reg_proc : PROCESS (sclk, hreset)
-        VARIABLE i : INTEGER;
-    BEGIN
-        IF hreset = '0' THEN
-            dout_reg <= (OTHERS => '0');
-        ELSIF sclk'event AND sclk = '0' THEN
-            -- Shift operation
-            IF dout_reg_sen = '1' THEN
-                FOR i IN 15 DOWNTO 1 LOOP
-                    dout_reg(i) <= dout_reg(i - 1);
-                END LOOP;
-                dout_reg(0) <= dout_reg(15);
-                -- Load operation
-            ELSIF dout_reg_len = '1' THEN
-                dout_reg <= mem(to_integer(unsigned(inst_reg(4 DOWNTO 0))));
-            END IF;
-        END IF;
-    END PROCESS dout_reg_proc;
+   -- ---------------------------------------------------------------------------------------------
+   -- Instruction register
+   -- ---------------------------------------------------------------------------------------------
+   inst_reg_proc : process (SCLK, HRESET) is
 
-    -- Tri state buffer to connect multiple serial interfaces in parallel
-    sdout <= dout_reg(15) AND oe;
-    oen <= oe;
+      variable i : integer;
 
-    -- ---------------------------------------------------------------------------------------------
-    -- Configuration memory
-    -- --------------------------------------------------------------------------------------------- 
-    ram : PROCESS (sclk, hreset)
-    BEGIN
-        IF sclk'event AND sclk = '1' THEN
-            IF mem_we = '1' THEN
-                mem(to_integer(unsigned(inst_reg(4 DOWNTO 0)))) <= din_reg(14 DOWNTO 0) & sdin;
-            END IF;
-        END IF;
-    END PROCESS ram;
+   begin
 
-    -- Construct data outputs to the filter
+      if HRESET = '0' then
+         inst_reg <= (others => '0');
+      elsif SCLK'event and SCLK = '1' then
+         if inst_reg_en = '1' then
+            for i in 15 downto 1 loop
+               inst_reg(i) <= inst_reg(i - 1);
+            end loop;
+            inst_reg(0) <= SDIN;
+         end if;
+      end if;
 
-    l0 : FOR i IN 0 TO 15 GENERATE
-        di(i) <= mem(i);
-    END GENERATE;
+   end process inst_reg_proc;
 
-END nr_fircms_arch;
+   -- ---------------------------------------------------------------------------------------------
+   -- Data input register
+   -- ---------------------------------------------------------------------------------------------
+   din_reg_proc : process (SCLK, HRESET) is
+
+      variable i : integer;
+
+   begin
+
+      if HRESET = '0' then
+         din_reg <= (others => '0');
+      elsif SCLK'event and SCLK = '1' then
+         if din_reg_en = '1' then
+            for i in 15 downto 1 loop
+               din_reg(i) <= din_reg(i - 1);
+            end loop;
+            din_reg(0) <= SDIN;
+         end if;
+      end if;
+
+   end process din_reg_proc;
+
+   -- ---------------------------------------------------------------------------------------------
+   -- Data output register
+   -- ---------------------------------------------------------------------------------------------
+   dout_reg_proc : process (SCLK, HRESET) is
+
+      variable i : integer;
+
+   begin
+
+      if HRESET = '0' then
+         dout_reg <= (others => '0');
+      elsif SCLK'event and SCLK = '0' then
+         -- Shift operation
+         if dout_reg_sen = '1' then
+            for i in 15 downto 1 loop
+               dout_reg(i) <= dout_reg(i - 1);
+            end loop;
+            dout_reg(0) <= dout_reg(15);
+         -- Load operation
+         elsif dout_reg_len = '1' then
+            dout_reg <= mem(to_integer(unsigned(inst_reg(4 downto 0))));
+         end if;
+      end if;
+
+   end process dout_reg_proc;
+
+   -- Tri state buffer to connect multiple serial interfaces in parallel
+   SDOUT <= dout_reg(15) and oe;
+   OEN   <= oe;
+
+   -- ---------------------------------------------------------------------------------------------
+   -- Configuration memory
+   -- ---------------------------------------------------------------------------------------------
+   ram : process (SCLK, HRESET) is
+   begin
+
+      if SCLK'event and SCLK = '1' then
+         if mem_we = '1' then
+            mem(to_integer(unsigned(inst_reg(4 DOWNTO 0)))) <= din_reg(14 downto 0) & SDIN;
+         end if;
+      end if;
+
+   end process ram;
+
+   -- Construct data outputs to the filter
+
+   l0 : for i in 0 to 15 generate
+      di(i) <= mem(i);
+   end generate l0;
+
+end architecture nr_fircms_arch;

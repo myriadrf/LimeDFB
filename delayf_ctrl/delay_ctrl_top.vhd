@@ -7,8 +7,9 @@
 -- ----------------------------------------------------------------------------
 
 -- ----------------------------------------------------------------------------
---NOTES:
+-- NOTES:
 -- ----------------------------------------------------------------------------
+
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -16,91 +17,89 @@ use ieee.numeric_std.all;
 -- ----------------------------------------------------------------------------
 -- Entity declaration
 -- ----------------------------------------------------------------------------
+
 entity delay_ctrl_top is
    port (
-
-      clk      : in std_logic;
-      reset_n  : in std_logic;
+      CLK               : in    std_logic;
+      RESET_N           : in    std_logic;
       --
-      delay_en          : in  std_logic;
-      delay_sel         : in  std_logic_vector(1 downto 0); --0 FCLK1, 1 - TX_DIQ(not supported), 2 - FLCK2(not supported), 3 - RX_DIQ
-      delay_dir         : in  std_logic;
-      delay_mode        : in  std_logic;  -- 0 - manual(not supported), 1 - auto
-      delay_done        : out std_logic;
-      delay_error       : out std_logic;
-      --signals from sample compare module (required for automatic phase searching)
-      smpl_cmp_en       : out std_logic;
-      smpl_cmp_done     : in std_logic;
-      smpl_cmp_error    : in std_logic;
-      smpl_cmp_cnt      : out std_logic_vector(15 downto 0);
-      
-      delayf_loadn      : out std_logic;
-      delayf_move       : out std_logic;
-      delayf_direction  : out std_logic
-      
+      DELAY_EN          : in    std_logic;
+      DELAY_SEL         : in    std_logic_vector(1 downto 0); -- 0 FCLK1, 1 - TX_DIQ(not supported), 2 - FLCK2(not supported), 3 - RX_DIQ
+      DELAY_DIR         : in    std_logic;
+      DELAY_MODE        : in    std_logic;                    -- 0 - manual(not supported), 1 - auto
+      DELAY_DONE        : out   std_logic;
+      DELAY_ERROR       : out   std_logic;
+      -- signals from sample compare module (required for automatic phase searching)
+      SMPL_CMP_EN       : out   std_logic;
+      SMPL_CMP_DONE     : in    std_logic;
+      SMPL_CMP_ERROR    : in    std_logic;
+      SMPL_CMP_CNT      : out   std_logic_vector(15 downto 0);
+
+      DELAYF_LOADN      : out   std_logic;
+      DELAYF_MOVE       : out   std_logic;
+      DELAYF_DIRECTION  : out   std_logic
    );
-end delay_ctrl_top;
+end entity delay_ctrl_top;
 
 -- ----------------------------------------------------------------------------
 -- Architecture
 -- ----------------------------------------------------------------------------
+
 architecture arch of delay_ctrl_top is
---declare signals,  components here
 
-signal inst0_delayf_ctrl_en      : std_logic;
-signal inst0_delayf_ctrl_ndelay  : std_logic_vector(7 downto 0);
-signal inst0_delayf_ctrl_dir     : std_logic;
+   -- declare signals,  components here
 
-signal inst2_busy                : std_logic;
-signal inst2_done                : std_logic;
+   signal inst0_delayf_ctrl_en      : std_logic;
+   signal inst0_delayf_ctrl_ndelay  : std_logic_vector(7 downto 0);
+   signal inst0_delayf_ctrl_dir     : std_logic;
 
-  
+   signal inst2_busy                : std_logic;
+   signal inst2_done                : std_logic;
+
 begin
 
--- ----------------------------------------------------------------------------
--- FSM
--- ----------------------------------------------------------------------------
-inst0_delay_ctrl_fsm : entity work.delay_ctrl_fsm
-   port map (
-      clk               => clk,
-      reset_n           => reset_n,
+   -- ----------------------------------------------------------------------------
+   -- FSM
+   -- ----------------------------------------------------------------------------
+   inst0_delay_ctrl_fsm : entity work.delay_ctrl_fsm
+      port map (
+         CLK     => CLK,
+         RESET_N => RESET_N,
 
-      delay_en          => delay_en   ,
-      delay_sel         => delay_sel  ,
-      delay_dir         => delay_dir  ,
-      delay_mode        => delay_mode ,
-      delay_done        => delay_done ,
-      delay_error       => delay_error,
-      --signals from sample compare module (required for automatic phase searching)
-      smpl_cmp_en       => smpl_cmp_en   ,
-      smpl_cmp_done     => smpl_cmp_done ,
-      smpl_cmp_error    => smpl_cmp_error,
-      smpl_cmp_cnt      => smpl_cmp_cnt,
-      
-      delayf_ctrl_en    => inst0_delayf_ctrl_en,
-      delayf_ctrl_busy  => inst2_busy, 
-      delayf_ctrl_done  => inst2_done,
-      delayf_ctrl_ndelay=> inst0_delayf_ctrl_ndelay,
-      delayf_ctrl_dir   => inst0_delayf_ctrl_dir
-   );
-   
-   
-inst2_delayf_ctrl : entity work.delayf_ctrl
-   port map(
-      clk                  => clk,
-      reset_n              => reset_n,
-      en                   => inst0_delayf_ctrl_en,
-      busy                 => inst2_busy,
-      done                 => inst2_done,
-      ndelay               => inst0_delayf_ctrl_ndelay,
-      updown               => inst0_delayf_ctrl_dir,
-      --delayf ports
-      delayf_loadn         => delayf_loadn,
-      delayf_move          => delayf_move,
-      delayf_direction     => delayf_direction
-   );
+         DELAY_EN    => DELAY_EN,
+         DELAY_SEL   => DELAY_SEL,
+         DELAY_DIR   => DELAY_DIR,
+         DELAY_MODE  => DELAY_MODE,
+         DELAY_DONE  => DELAY_DONE,
+         DELAY_ERROR => DELAY_ERROR,
+         -- signals from sample compare module (required for automatic phase searching)
+         SMPL_CMP_EN    => SMPL_CMP_EN,
+         SMPL_CMP_DONE  => SMPL_CMP_DONE,
+         SMPL_CMP_ERROR => SMPL_CMP_ERROR,
+         SMPL_CMP_CNT   => SMPL_CMP_CNT,
 
-  
-end arch;   
+         DELAYF_CTRL_EN     => inst0_delayf_ctrl_en,
+         DELAYF_CTRL_BUSY   => inst2_busy,
+         DELAYF_CTRL_DONE   => inst2_done,
+         DELAYF_CTRL_NDELAY => inst0_delayf_ctrl_ndelay,
+         DELAYF_CTRL_DIR    => inst0_delayf_ctrl_dir
+      );
+
+   inst2_delayf_ctrl : entity work.delayf_ctrl
+      port map (
+         CLK     => CLK,
+         RESET_N => RESET_N,
+         EN      => inst0_delayf_ctrl_en,
+         BUSY    => inst2_busy,
+         DONE    => inst2_done,
+         NDELAY  => inst0_delayf_ctrl_ndelay,
+         UPDOWN  => inst0_delayf_ctrl_dir,
+         -- delayf ports
+         DELAYF_LOADN     => DELAYF_LOADN,
+         DELAYF_MOVE      => DELAYF_MOVE,
+         DELAYF_DIRECTION => DELAYF_DIRECTION
+      );
+
+end architecture arch;
 
 

@@ -31,26 +31,26 @@ class BRAMWrite(LiteXModule):
             files = ["gateware/LimeDFB/dsp/DPD/src/txchain/bram_write.vhd"],
 
             # Generics
-            p_DATA_WIDTH=data_width,
-            p_ADDR_WIDTH=addr_width,
+            p_g_DATA_WIDTH=data_width,
+            p_g_ADDR_WIDTH=addr_width,
 
             # Clocks / resets / control
-            i_clk=ClockSignal(clk_domain),
-            i_reset_n=self.reset_n,
-            i_start_write=self.start_write,
-            o_full=self.full,
+            i_CLK=ClockSignal(clk_domain),
+            i_RESET_N=self.reset_n,
+            i_START_WRITE=self.start_write,
+            o_FULL=self.full,
 
             # Input samples
-            i_xpi=self.xpi,
-            i_xpq=self.xpq,
-            i_ypi=self.ypi,
-            i_ypq=self.ypq,
-            i_xi=self.xi,
-            i_xq=self.xq,
+            i_XPI=self.xpi,
+            i_XPQ=self.xpq,
+            i_YPI=self.ypi,
+            i_YPQ=self.ypq,
+            i_XI=self.xi,
+            i_XQ=self.xq,
 
             # Memory control outputs
-            o_web=self.web,
-            o_enb=self.enb,
-            o_addrb=self.addrb,
-            o_doutb=self.doutb,
+            o_WEB=self.web,
+            o_ENB=self.enb,
+            o_ADDRB=self.addrb,
+            o_DOUTB=self.doutb,
         )

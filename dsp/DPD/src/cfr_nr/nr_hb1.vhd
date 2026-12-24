@@ -1,199 +1,235 @@
--- ----------------------------------------------------------------------------	
--- FILE: 	hb1.vhd
--- DESCRIPTION:	HB1 implemented as interleaved polyphase filter
---		with programmable clock rate.
--- DATE:	July 26, 2001
--- AUTHOR(s):	Microelectronic Centre Design Team
---		MUMEC
---		Bounds Green Road
---		N11 2NQ London
--- TO DO:	Change enable signal generation circuitry by clkdev module.
--- REVISIONS:	Sep 12, 2001:	Clock division circuitry substituted by
---				clkdiv module.
--- ----------------------------------------------------------------------------	
+-- ----------------------------------------------------------------------------
+-- FILE:   hb1.vhd
+-- DESCRIPTION:  HB1 implemented as interleaved polyphase filter
+--    with programmable clock rate.
+-- DATE:  July 26, 2001
+-- AUTHOR(s):  Microelectronic Centre Design Team
+--    MUMEC
+--    Bounds Green Road
+--    N11 2NQ London
+-- TO DO:  Change enable signal generation circuitry by clkdev module.
+-- REVISIONS:  Sep 12, 2001:  Clock division circuitry substituted by
+--        clkdiv module.
+-- ----------------------------------------------------------------------------
 
-LIBRARY IEEE;
-USE IEEE.std_logic_1164.ALL;
+library IEEE;
+use ieee.std_logic_1164.all;
 
 -- ----------------------------------------------------------------------------
 -- Entity declaration
 -- ----------------------------------------------------------------------------
-ENTITY nr_hb1 IS
-    PORT (
-        -- bilo je  (24 downto 0)
-        xi1 : IN STD_LOGIC_VECTOR(17 DOWNTO 0); -- I input signal
-        xq1 : IN STD_LOGIC_VECTOR(17 DOWNTO 0); -- Q input signal
-        n : IN STD_LOGIC_VECTOR(7 DOWNTO 0); -- Clock division ratio is n+1
-        sleep, delay : IN STD_LOGIC; -- Sleep mode control
-        clk : IN STD_LOGIC; -- Clock and reset
-        reset, bypass : IN STD_LOGIC;
-        xen : OUT STD_LOGIC; -- HBI input enable
-        yi1 : OUT STD_LOGIC_VECTOR(17 DOWNTO 0); -- I output signal
-        yq1 : OUT STD_LOGIC_VECTOR(17 DOWNTO 0) -- Q output signal
-    );
-END nr_hb1;
+
+entity nr_hb1 is
+   port (
+      -- bilo je  (24 downto 0)
+      XI1    : in    std_logic_vector(17 downto 0); -- I input signal
+      XQ1    : in    std_logic_vector(17 downto 0); -- Q input signal
+      N      : in    std_logic_vector(7 downto 0);  -- Clock division ratio is n+1
+      SLEEP  : in    std_logic;
+      DELAY  : in    std_logic;                     -- Sleep mode control
+      CLK    : in    std_logic;                     -- Clock and reset
+      RESET  : in    std_logic;
+      BYPASS : in    std_logic;
+      XEN    : out   std_logic;                     -- HBI input enable
+      YI1    : out   std_logic_vector(17 downto 0); -- I output signal
+      YQ1    : out   std_logic_vector(17 downto 0)  -- Q output signal
+   );
+end entity nr_hb1;
 
 -- ----------------------------------------------------------------------------
 -- Architecture
 -- ----------------------------------------------------------------------------
-ARCHITECTURE hb1_arch OF nr_hb1 IS
 
-    SIGNAL xi : STD_LOGIC_VECTOR(24 DOWNTO 0); -- I input signal
-    SIGNAL xq : STD_LOGIC_VECTOR(24 DOWNTO 0); -- Q input signal
-    SIGNAL yi : STD_LOGIC_VECTOR(24 DOWNTO 0); -- I output signal
-    SIGNAL yq : STD_LOGIC_VECTOR(24 DOWNTO 0); -- Q output signal
-    SIGNAL x : STD_LOGIC_VECTOR(24 DOWNTO 0); -- Multiplexed xi and xq
-    SIGNAL xe : STD_LOGIC_VECTOR(24 DOWNTO 0); -- Even input
-    SIGNAL xo : STD_LOGIC_VECTOR(24 DOWNTO 0); -- Odd input
-    SIGNAL ye : STD_LOGIC_VECTOR(24 DOWNTO 0); -- Even output
-    SIGNAL yo : STD_LOGIC_VECTOR(24 DOWNTO 0); -- Odd output
-    SIGNAL yia : STD_LOGIC_VECTOR(24 DOWNTO 0); -- Advanced yi
+architecture hb1_arch of nr_hb1 is
 
-    -- Enable and MUX select signal
-    SIGNAL en, sel : STD_LOGIC;
+   signal xi      : std_logic_vector(24 downto 0);    -- I input signal
+   signal xq      : std_logic_vector(24 downto 0);    -- Q input signal
+   signal yi      : std_logic_vector(24 downto 0);    -- I output signal
+   signal yq      : std_logic_vector(24 downto 0);    -- Q output signal
+   signal x       : std_logic_vector(24 downto 0);    -- Multiplexed xi and xq
+   signal xe      : std_logic_vector(24 downto 0);    -- Even input
+   signal xo      : std_logic_vector(24 downto 0);    -- Odd input
+   signal ye      : std_logic_vector(24 downto 0);    -- Even output
+   signal yo      : std_logic_vector(24 downto 0);    -- Odd output
+   signal yia     : std_logic_vector(24 downto 0);    -- Advanced yi
 
-    COMPONENT nr_hb1e IS
-        PORT (
-            x : IN STD_LOGIC_VECTOR(24 DOWNTO 0); -- Input signal
-            clk : IN STD_LOGIC; -- Clock and reset
-            en : IN STD_LOGIC;
-            reset : IN STD_LOGIC;
-            y : OUT STD_LOGIC_VECTOR(24 DOWNTO 0) -- Output signal
-        );
-    END COMPONENT nr_hb1e;
+   -- Enable and MUX select signal
+   signal en, sel : std_logic;
 
-    COMPONENT clkdiv IS
-        PORT (
-            n : IN STD_LOGIC_VECTOR(7 DOWNTO 0); -- Clock division ratio is n+1
-            sleep : IN STD_LOGIC; -- Sleep signal
-            clk : IN STD_LOGIC; -- Clock and reset
-            reset : IN STD_LOGIC;
-            en : OUT STD_LOGIC -- Output enable signal
-        );
-    END COMPONENT clkdiv;
+   component nr_hb1e is
+      port (
+         X     : in    std_logic_vector(24 downto 0); -- Input signal
+         CLK   : in    std_logic;                     -- Clock and reset
+         EN    : in    std_logic;
+         RESET : in    std_logic;
+         Y     : out   std_logic_vector(24 downto 0)  -- Output signal
+      );
+   end component nr_hb1e;
 
-    COMPONENT nr_hb1o IS
-        PORT (
-            x : IN STD_LOGIC_VECTOR(24 DOWNTO 0); -- Input signal
-            clk : IN STD_LOGIC; -- Clock and reset
-            en : IN STD_LOGIC;
-            reset : IN STD_LOGIC;
-            y : OUT STD_LOGIC_VECTOR(24 DOWNTO 0) -- Output signal
-        );
-    END COMPONENT nr_hb1o;
+   component clkdiv is
+      port (
+         N     : in    std_logic_vector(7 downto 0);  -- Clock division ratio is n+1
+         SLEEP : in    std_logic;                     -- Sleep signal
+         CLK   : in    std_logic;                     -- Clock and reset
+         RESET : in    std_logic;
+         EN    : out   std_logic                      -- Output enable signal
+      );
+   end component clkdiv;
 
-    SIGNAL yqprim, yqsec, yi2, yq2 : STD_LOGIC_VECTOR(17 DOWNTO 0);
-BEGIN
+   component nr_hb1o is
+      port (
+         X     : in    std_logic_vector(24 downto 0); -- Input signal
+         CLK   : in    std_logic;                     -- Clock and reset
+         EN    : in    std_logic;
+         RESET : in    std_logic;
+         Y     : out   std_logic_vector(24 downto 0)  -- Output signal
+      );
+   end component nr_hb1o;
 
-    xi <= xi1(17 DOWNTO 0) & "0000000";
-    xq <= xq1(17 DOWNTO 0) & "0000000";
+   signal yqprim  : std_logic_vector(17 downto 0);
+   signal yqsec   : std_logic_vector(17 downto 0);
+   signal yi2     : std_logic_vector(17 downto 0);
+   signal yq2     : std_logic_vector(17 downto 0);
 
-    -- Clock division
-    clkd : clkdiv PORT MAP(
-        n => n, clk => clk, reset => reset,
-        sleep => sleep, en => en);
+begin
 
-    -- MUX select signal
-    dff : PROCESS (clk, reset)
-    BEGIN
-        IF reset = '0' THEN
-            --sel <= '0';
-            sel <= '1';
-        ELSIF clk'event AND clk = '1' THEN
-            IF en = '1' THEN
-                sel <= NOT sel;
-            END IF;
-        END IF;
-    END PROCESS dff;
+   xi <= XI1(17 downto 0) & "0000000";
+   xq <= XQ1(17 downto 0) & "0000000";
 
-    xen <= sel AND en; -- dodao sam  and en
+   -- Clock division
+   inst_clkd : clkdiv
+      port map (
+         N     => N,
+         CLK   => CLK,
+         RESET => RESET,
+         SLEEP => SLEEP,
+         EN    => en
+      );
 
-    -- Multiplex xi and xq
-    x <= xi WHEN sel = '1' ELSE
+   -- MUX select signal
+   dff : process (CLK, RESET) is
+   begin
+
+      if RESET = '0' then
+         -- sel <= '0';
+         sel <= '1';
+      elsif CLK'event and CLK = '1' then
+         if en = '1' then
+            sel <= NOT sel;
+         end if;
+      end if;
+
+   end process dff;
+
+   XEN <= sel and en; -- dodao sam  and en
+
+   -- Multiplex xi and xq
+   x <= xi when sel = '1' else
         xq;
 
-    -- Latch La
-    la : PROCESS (clk, reset)  --
-    BEGIN
-        IF reset = '0' THEN
-            xe <= (OTHERS => '0');
-        ELSIF clk'event AND clk = '1' THEN
-            IF en = '1' THEN
-                xe <= x;
-            END IF;
-        END IF;
-    END PROCESS la;
+   -- Latch La
+   la : process (CLK, RESET) is  --
+   begin
 
-    -- Latch Lb
-    lb : PROCESS (clk, reset)  --, reset
-    BEGIN
-        IF reset = '0' THEN
-            xo <= (OTHERS => '0');
-        ELSIF clk'event AND clk = '1' THEN
-            IF en = '1' THEN
-                xo <= xe;
-            END IF;
-        END IF;
-    END PROCESS lb;
+      if RESET = '0' then
+         xe <= (others => '0');
+      elsif CLK'event and CLK = '1' then
+         if en = '1' then
+            xe <= x;
+         end if;
+      end if;
 
-    -- Even HB1 filter
-    even : nr_hb1e
-    PORT MAP(x => xe, clk => clk, en => en, reset => reset, y => ye);
+   end process la;
 
-    -- Odd HB1 filter
-    odd : nr_hb1o
-    PORT MAP(x => xo, clk => clk, en => en, reset => reset, y => yo);
+   -- Latch Lb
+   lb : process (CLK, RESET) is  -- , reset
+   begin
 
-    -- Multiplex ye and yo to construct yia and yq
-    yia <= ye WHEN sel = '1' ELSE
-        yo;
-    yq <= ye WHEN sel = '0' ELSE
-        yo;
+      if RESET = '0' then
+         xo <= (others => '0');
+      elsif CLK'event and CLK = '1' then
+         if en = '1' then
+            xo <= xe;
+         end if;
+      end if;
 
-    -- Delay yia one clock cycle to align it with ya
+   end process lb;
 
-    le : PROCESS (clk, reset)  --, reset
-    BEGIN
-        IF reset = '0' THEN
-            yi <= (OTHERS => '0');
-        ELSIF clk'event AND clk = '1' THEN
-            IF en = '1' THEN
-                yi <= yia;
-            END IF;
-        END IF;
-    END PROCESS le;
+   -- Even HB1 filter
+   inst_even : nr_hb1e
+      port map (
+         X     => xe,
+         CLK   => CLK,
+         EN    => en,
+         RESET => RESET,
+         Y     => ye
+      );
 
-    --- Borko
-    delayl : PROCESS (clk)
-    BEGIN
-        IF clk'event AND clk = '1' THEN
-            yqprim <= yq(24 DOWNTO 7);
-            yqsec <= yqprim;
-        END IF;
-    END PROCESS delayl;
+   -- Odd HB1 filter
+   inst_odd : nr_hb1o
+      port map (
+         X     => xo,
+         CLK   => CLK,
+         EN    => en,
+         RESET => RESET,
+         Y     => yo
+      );
 
-    -- Delay  both
-    latch : PROCESS (clk, reset)
-    BEGIN
-        IF reset = '0' THEN
-            yi2 <= (OTHERS => '0');
-            yq2 <= (OTHERS => '0');
-        ELSIF clk'event AND clk = '1' THEN
-            IF en = '1' THEN
-                yi2 <= yi(24 DOWNTO 7);
-                IF delay = '0' THEN
-                    yq2 <= yq(24 DOWNTO 7);
-                ELSE
-                    yq2 <= yqsec;
-                END IF;
+   -- Multiplex ye and yo to construct yia and yq
+   yia <= ye when sel = '1' else
+          yo;
+   yq  <= ye when sel = '0' else
+          yo;
 
-            END IF;
-        END IF;
-    END PROCESS latch;
+   -- Delay yia one clock cycle to align it with ya
 
-    yi1 <= yi2 WHEN bypass = '0' ELSE
-        xi1;
-    yq1 <= yq2 WHEN bypass = '0' ELSE
-        xq1;
+   le : process (CLK, RESET) is  -- , reset
+   begin
 
-END hb1_arch;
+      if RESET = '0' then
+         yi <= (others => '0');
+      elsif CLK'event and CLK = '1' then
+         if en = '1' then
+            yi <= yia;
+         end if;
+      end if;
+
+   end process le;
+
+   --- Borko
+   delayl : process (CLK) is
+   begin
+
+      if CLK'event and CLK = '1' then
+         yqprim <= yq(24 downto 7);
+         yqsec  <= yqprim;
+      end if;
+
+   end process delayl;
+
+   -- Delay  both
+   latch : process (CLK, RESET) is
+   begin
+
+      if RESET = '0' then
+         yi2 <= (others => '0');
+         yq2 <= (others => '0');
+      elsif CLK'event and CLK = '1' then
+         if en = '1' then
+            yi2 <= yi(24 downto 7);
+            if DELAY = '0' then
+               yq2 <= yq(24 downto 7);
+            else
+               yq2 <= yqsec;
+            end if;
+         end if;
+      end if;
+
+   end process latch;
+
+   YI1 <= yi2 when BYPASS = '0' else
+          XI1;
+   YQ1 <= yq2 when BYPASS = '0' else
+          XQ1;
+
+end architecture hb1_arch;

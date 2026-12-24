@@ -15,81 +15,86 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 entity simple_dual_port_ram is
-    generic (
-        DATA_WIDTH : positive := 32;
-        ADDR_WIDTH : positive := 10;
-        -- Number of words (0 = 2**ADDR_WIDTH). Smaller values let a non-power-of-two
-        -- buffer use only the block RAM it needs; addresses must stay below DEPTH.
-        DEPTH      : natural  := 0;
+   generic (
+      g_DATA_WIDTH       : positive := 32;
+      g_ADDR_WIDTH       : positive := 10;
+      -- Number of words (0 = 2**ADDR_WIDTH). Smaller values let a non-power-of-two
+      -- buffer use only the block RAM it needs; addresses must stay below DEPTH.
+      g_DEPTH            : natural  := 0;
 
-        -- Synthesis hints. Unsupported tools usually ignore unknown attributes.
-        AMD_RAM_STYLE    : string := "AUTO";       -- Vivado: "AUTO", "BLOCK", "DISTRIBUTED", "Ultra"
-        INTEL_RAMSTYLE   : string := "M20K";       -- Quartus: "M20K", "MLAB", "AUTO"
-        LATTICE_RAMSTYLE : string := "block_ram"   -- Lattice/Synplify/Radiant
-    );
-    port (
-        -- Write port
-        wr_clk  : in  std_logic;
-        wr_en   : in  std_logic;
-        wr_addr : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-        wr_data : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+      -- Synthesis hints. Unsupported tools usually ignore unknown attributes.
+      g_AMD_RAM_STYLE    : string   := "AUTO";       -- Vivado: "AUTO", "BLOCK", "DISTRIBUTED", "Ultra"
+      g_INTEL_RAMSTYLE   : string   := "M20K";       -- Quartus: "M20K", "MLAB", "AUTO"
+      g_LATTICE_RAMSTYLE : string   := "block_ram"   -- Lattice/Synplify/Radiant
+   );
+   port (
+      -- Write port
+      WR_CLK  : in    std_logic;
+      WR_EN   : in    std_logic;
+      WR_ADDR : in    std_logic_vector(g_ADDR_WIDTH - 1 downto 0);
+      WR_DATA : in    std_logic_vector(g_DATA_WIDTH - 1 downto 0);
 
-        -- Read port
-        rd_clk  : in  std_logic;
-        rd_en   : in  std_logic;
-        rd_addr : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-        rd_data : out std_logic_vector(DATA_WIDTH-1 downto 0)
-    );
+      -- Read port
+      RD_CLK  : in    std_logic;
+      RD_EN   : in    std_logic;
+      RD_ADDR : in    std_logic_vector(g_ADDR_WIDTH - 1 downto 0);
+      RD_DATA : out   std_logic_vector(g_DATA_WIDTH - 1 downto 0)
+   );
 end entity simple_dual_port_ram;
 
 architecture rtl of simple_dual_port_ram is
 
-    function ram_depth_f return positive is
-    begin
-        if DEPTH = 0 then
-            return 2 ** ADDR_WIDTH;
-        end if;
-        return DEPTH;
-    end function;
+   function ram_depth_f return positive is
+   begin
 
-    constant RAM_DEPTH : positive := ram_depth_f;
+      if g_DEPTH = 0 then
+         return 2 ** g_ADDR_WIDTH;
+      end if;
 
-    type ram_t is array (0 to RAM_DEPTH-1)
-        of std_logic_vector(DATA_WIDTH-1 downto 0);
+      return g_DEPTH;
+   end function ram_depth_f;
 
-    signal ram : ram_t;
+   constant c_RAM_DEPTH : positive := ram_depth_f;
 
-    signal rd_data_r : std_logic_vector(DATA_WIDTH-1 downto 0);
+   type t_RAM is array (0 to c_RAM_DEPTH - 1)
+        of std_logic_vector(g_DATA_WIDTH - 1 downto 0);
 
+   signal ram           : t_RAM;
+
+   signal rd_data_r     : std_logic_vector(g_DATA_WIDTH - 1 downto 0);
 
 begin
 
-    rd_data <= rd_data_r;
+   RD_DATA <= rd_data_r;
 
-    --------------------------------------------------------------------
-    -- Write port
-    --------------------------------------------------------------------
-    process(wr_clk)
-    begin
-        if rising_edge(wr_clk) then
-            if wr_en = '1' then
-                ram(to_integer(unsigned(wr_addr))) <= wr_data;
-            end if;
-        end if;
-    end process;
+   --------------------------------------------------------------------
+   -- Write port
+   --------------------------------------------------------------------
+   ram_proc : process (WR_CLK) is
+   begin
 
-    --------------------------------------------------------------------
-    -- Read port
-    -- Synchronous, registered read.
-    -- This is the preferred style for BRAM inference.
-    --------------------------------------------------------------------
-    process(rd_clk)
-    begin
-        if rising_edge(rd_clk) then
-            if rd_en = '1' then
-                rd_data_r <= ram(to_integer(unsigned(rd_addr)));
-            end if;
-        end if;
-    end process;
+      if rising_edge(WR_CLK) then
+         if WR_EN = '1' then
+            ram(to_integer(unsigned(WR_ADDR))) <= WR_DATA;
+         end if;
+      end if;
+
+   end process ram_proc;
+
+   --------------------------------------------------------------------
+   -- Read port
+   -- Synchronous, registered read.
+   -- This is the preferred style for BRAM inference.
+   --------------------------------------------------------------------
+   rd_data_r_proc : process (RD_CLK) is
+   begin
+
+      if rising_edge(RD_CLK) then
+         if RD_EN = '1' then
+            rd_data_r <= ram(to_integer(unsigned(RD_ADDR)));
+         end if;
+      end if;
+
+   end process rd_data_r_proc;
 
 end architecture rtl;

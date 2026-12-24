@@ -96,11 +96,11 @@ class GeneralPeriphTop(LiteXModule):
             ],
 
             # Parameters
-            p_N_GPIO               = N_GPIO,
+            p_g_N_GPIO             = N_GPIO,
 
             # General ports
-            i_clk                  = ClockSignal("sys"), # Free running clock
-            i_reset_n              = ~ResetSignal("sys"),
+            i_CLK                  = ClockSignal("sys"), # Free running clock
+            i_RESET_N              = ~ResetSignal("sys"),
 
             # to_periphcfg
             o_BOARD_GPIO_RD        = self.board_gpio_rd,
@@ -117,38 +117,38 @@ class GeneralPeriphTop(LiteXModule):
 
             # Dual colour LEDs
             # LED1 (Clock and PLL lock status)
-            i_led1_r_in             = self.led1_r_in,
-            i_led1_ctrl             = self.led1_ctrl,
-            o_led1_g                = platform.request("FPGA_LED1_G"),
-            o_led1_r                = platform.request("FPGA_LED1_R"),
+            i_LED1_R_IN             = self.led1_r_in,
+            i_LED1_CTRL             = self.led1_ctrl,
+            o_LED1_G                = platform.request("FPGA_LED1_G"),
+            o_LED1_R                = platform.request("FPGA_LED1_R"),
 
             # LED2 (TCXO control status)
-            i_led2_clk             = Constant(0, 1),
-            i_led2_adf_muxout      = Constant(0, 1),
-            i_led2_dac_ss          = Constant(0, 1),
-            i_led2_adf_ss          = Constant(0, 1),
-            i_led2_ctrl            = self.led2_ctrl,
-            o_led2_g               = Open(),
-            o_led2_r               = Open(),
+            i_LED2_CLK             = Constant(0, 1),
+            i_LED2_ADF_MUXOUT      = Constant(0, 1),
+            i_LED2_DAC_SS          = Constant(0, 1),
+            i_LED2_ADF_SS          = Constant(0, 1),
+            i_LED2_CTRL            = self.led2_ctrl,
+            o_LED2_G               = Open(),
+            o_LED2_R               = Open(),
 
             # LED3 (FX3 and NIOS CPU busy)
-            i_led3_g_in            = Constant(0, 1),
-            i_led3_r_in            = Constant(0, 1),
-            i_led3_ctrl            = self.fx3_led_ctrl,
-            i_led3_hw_ver          = revision_pads.HW_VER,
-            o_led3_g               = Open(),
-            o_led3_r               = Open(),
+            i_LED3_G_IN            = Constant(0, 1),
+            i_LED3_R_IN            = Constant(0, 1),
+            i_LED3_CTRL            = self.fx3_led_ctrl,
+            i_LED3_HW_VER          = revision_pads.HW_VER,
+            o_LED3_G               = Open(),
+            o_LED3_R               = Open(),
 
             # GPIO
-            i_gpio_dir             = gpio_dir,
-            i_gpio_out_val         = self.gpio_out_val,
-            o_gpio_rd_val          = self.gpio_in_val,
-            io_gpio                = gpio_pads,
-            io_egpio               = egpio_pads if egpio_pads is not None else Open(egpio_len),
+            i_GPIO_DIR             = gpio_dir,
+            i_GPIO_OUT_VAL         = self.gpio_out_val,
+            o_GPIO_RD_VAL          = self.gpio_in_val,
+            io_GPIO                = gpio_pads,
+            io_EGPIO               = egpio_pads if egpio_pads is not None else Open(egpio_len),
 
             # Fan control
-            i_fan_sens_in          = platform.request("LM75_OS"),
-            o_fan_ctrl_out         = platform.request("FAN_CTRL"),
+            i_FAN_SENS_IN          = platform.request("LM75_OS"),
+            o_FAN_CTRL_OUT         = platform.request("FAN_CTRL"),
         )
 
         if add_csr:

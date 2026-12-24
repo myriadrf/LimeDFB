@@ -1,10 +1,11 @@
--- ----------------------------------------------------------------------------	
--- FILE: 	slaveFIFO5b_tb.vhd
--- DESCRIPTION:	
--- DATE:	Feb 13, 2014
--- AUTHOR(s):	Lime Microsystems
+-- ----------------------------------------------------------------------------
+-- FILE:   slaveFIFO5b_tb.vhd
+-- DESCRIPTION:
+-- DATE:  Feb 13, 2014
+-- AUTHOR(s):  Lime Microsystems
 -- REVISIONS:
--- ----------------------------------------------------------------------------	
+-- ----------------------------------------------------------------------------
+
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -12,112 +13,124 @@ use ieee.numeric_std.all;
 -- ----------------------------------------------------------------------------
 -- Entity declaration
 -- ----------------------------------------------------------------------------
-entity slaveFIFO5b_tb is
-end slaveFIFO5b_tb;
+
+entity slavefifo5b_tb is
+end entity slavefifo5b_tb;
 
 -- ----------------------------------------------------------------------------
 -- Architecture
 -- ----------------------------------------------------------------------------
 
-architecture tb_behave of slaveFIFO5b_tb is
-	constant clk0_period   : time := 32.55208 ns;
-	constant clk1_period   : time := 10 ns; 
-  --signals
-	signal clk0,clk1		: std_logic;
-	signal reset_n : std_logic; 
-  
+architecture tb_behave of slavefifo5b_tb is
 
-begin 
-  
-   	clock0: process is
-	begin
-		clk0 <= '0'; wait for clk0_period/2;
-		clk0 <= '1'; wait for clk0_period/2;
-	end process clock0;
+   constant c_CLK0_PERIOD   : time := 32.55208 ns;
+   constant c_CLK1_PERIOD   : time := 10 ns;
+   -- signals
+   signal clk0, clk1        : std_logic;
+   signal reset_n           : std_logic;
 
-   	clock: process is
-	begin
-		clk1 <= '0'; wait for clk1_period/2;
-		clk1 <= '1'; wait for clk1_period/2;
-	end process clock;
-	
-		res: process is
-	begin
-		reset_n <= '0'; wait for 20 ns;
-		reset_n <= '1'; wait;
-	end process res;
-	
+begin
 
-  slaveFIFO_inst : entity work.slaveFIFO5b 
-generic map (
-	num_of_sockets 		=> 1,
-	data_width				=> 16,
-	data_dma_size			=> 1024,							--data endpoint dma size in bytes
-	control_dma_size		=> 1024,							--control endpoint dma size in bytes
-	data_pct_size			=> 1024,							--packet size in bytes
-	control_pct_size		=> 64,								--packet size in bytes, should be less then max dma size
-	socket0_wrusedw_size => 11,
-	socket0_rdusedw_size	=> 10,
-	socket1_wrusedw_size => 11,
-	socket1_rdusedw_size	=> 10,
-	socket2_wrusedw_size => 11,
-	socket2_rdusedw_size	=> 10,
-	socket3_wrusedw_size => 11,
-	socket3_rdusedw_size	=> 10
-)
-port map(
-		reset_n 					=> reset_n,
-		clk	   				=> clk0, 
-		clk_out	   			=> open,
-		usb_speed				=> '1', 
-		slcs 	   				=> open,
-		fdata      				=> open,        
-		faddr      				=> open,
-		slrd	   				=> open,
-		sloe	   				=> open,
-		slwr	   				=> open,
-                    
-      flaga	   				=> '1',                               
-		flagb	   				=> '1',
-      flagc	   				=> '0',
-      flagd	   				=> '0',
+   clock0 : process is
+   begin
 
-		pktend	   			=> open,
-		EPSWITCH					=> open,
+      clk0 <= '0';
+      wait for c_CLK0_PERIOD / 2;
+      clk0 <= '1';
+      wait for c_CLK0_PERIOD / 2;
 
-		socket0_fifo_data		=> open,
-		socket0_fifo_q			=> (others=>'1'),
-		socket0_fifo_wrusedw	=> (others=>'1'),
-		socket0_fifo_rdusedw	=> (others=>'1'),
-		socket0_fifo_wr		=> open,
-		socket0_fifo_rd		=> open,
+   end process clock0;
 
-		socket1_fifo_data		=> open,
-		socket1_fifo_q			=> (others=>'1'),
-		socket1_fifo_wrusedw	=> (others=>'1'),
-		socket1_fifo_rdusedw	=> (others=>'1'),
-		socket1_fifo_wr		=> open,
-		socket1_fifo_rd		=> open,
+   clock : process is
+   begin
 
-		socket2_fifo_data		=> open,
-		socket2_fifo_q			=> (others=>'1'),
-		socket2_fifo_wrusedw	=> (others=>'1'),
-		socket2_fifo_rdusedw	=> (others=>'1'),
-		socket2_fifo_wr		=> open,
-		socket2_fifo_rd		=> open,
+      clk1 <= '0';
+      wait for c_CLK1_PERIOD / 2;
+      clk1 <= '1';
+      wait for c_CLK1_PERIOD / 2;
 
-		socket3_fifo_data		=> open,
-		socket3_fifo_q			=> (others=>'1'),
-		socket3_fifo_wrusedw	=> (others=>'1'),
-		socket3_fifo_rdusedw	=> (others=>'1'),
-		socket3_fifo_wr		=> open,
-		socket3_fifo_rd		=> open
-	
-    );
-	
-	end tb_behave;
-  
-  
+   end process clock;
+
+   res : process is
+   begin
+
+      reset_n <= '0';
+      wait for 20 ns;
+      reset_n <= '1';
+      wait;
+
+   end process res;
+
+   inst_slavefifo : entity work.slavefifo5b
+      generic map (
+         g_NUM_OF_SOCKETS       => 1,
+         g_DATA_WIDTH           => 16,
+         g_DATA_DMA_SIZE        => 1024, -- data endpoint dma size in bytes
+         g_CONTROL_DMA_SIZE     => 1024, -- control endpoint dma size in bytes
+         g_DATA_PCT_SIZE        => 1024, -- packet size in bytes
+         g_CONTROL_PCT_SIZE     => 64,   -- packet size in bytes, should be less then max dma size
+         g_SOCKET0_WRUSEDW_SIZE => 11,
+         g_SOCKET0_RDUSEDW_SIZE => 10,
+         g_SOCKET1_WRUSEDW_SIZE => 11,
+         g_SOCKET1_RDUSEDW_SIZE => 10,
+         g_SOCKET2_WRUSEDW_SIZE => 11,
+         g_SOCKET2_RDUSEDW_SIZE => 10,
+         g_SOCKET3_WRUSEDW_SIZE => 11,
+         g_SOCKET3_RDUSEDW_SIZE => 10
+      )
+      port map (
+         RESET_N   => reset_n,
+         CLK       => clk0,
+         CLK_OUT   => open,
+         USB_SPEED => '1',
+         SLCS      => open,
+         FDATA     => open,
+         FADDR     => open,
+         SLRD      => open,
+         SLOE      => open,
+         SLWR      => open,
+
+         FLAGA => '1',
+         FLAGB => '1',
+         FLAGC => '0',
+         FLAGD => '0',
+
+         PKTEND   => open,
+         EPSWITCH => open,
+
+         SOCKET0_FIFO_DATA    => open,
+         SOCKET0_FIFO_Q       => (others => '1'),
+         SOCKET0_FIFO_WRUSEDW => (others => '1'),
+         SOCKET0_FIFO_RDUSEDW => (others => '1'),
+         SOCKET0_FIFO_WR      => open,
+         SOCKET0_FIFO_RD      => open,
+
+         SOCKET1_FIFO_DATA    => open,
+         SOCKET1_FIFO_Q       => (others => '1'),
+         SOCKET1_FIFO_WRUSEDW => (others => '1'),
+         SOCKET1_FIFO_RDUSEDW => (others => '1'),
+         SOCKET1_FIFO_WR      => open,
+         SOCKET1_FIFO_RD      => open,
+
+         SOCKET2_FIFO_DATA    => open,
+         SOCKET2_FIFO_Q       => (others => '1'),
+         SOCKET2_FIFO_WRUSEDW => (others => '1'),
+         SOCKET2_FIFO_RDUSEDW => (others => '1'),
+         SOCKET2_FIFO_WR      => open,
+         SOCKET2_FIFO_RD      => open,
+
+         SOCKET3_FIFO_DATA    => open,
+         SOCKET3_FIFO_Q       => (others => '1'),
+         SOCKET3_FIFO_WRUSEDW => (others => '1'),
+         SOCKET3_FIFO_RDUSEDW => (others => '1'),
+         SOCKET3_FIFO_WR      => open,
+         SOCKET3_FIFO_RD      => open
+
+      );
+
+end architecture tb_behave;
 
 
-  
+
+
+

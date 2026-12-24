@@ -62,13 +62,13 @@ class vctcxo_tamer_top(LiteXModule):
 
         # Assign generics
         self.params_ios.update(
-            p_BAUDRATE=baudrate
+            p_g_BAUDRATE=baudrate
         )
 
         # Assign ports
         self.params_ios.update(
-            i_tune_ref     = vctcxo_tamer_pads.tune_ref,
-            i_vctcxo_clock = ClockSignal(vctcxo_clk_domain),
+            i_TUNE_REF     = vctcxo_tamer_pads.tune_ref,
+            i_VCTCXO_CLOCK = ClockSignal(vctcxo_clk_domain),
             i_CLK100       = ClockSignal(clk100_domain),
             i_RESET_N      = self.RESET_N,
             # UART serial

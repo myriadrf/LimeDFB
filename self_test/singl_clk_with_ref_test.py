@@ -20,16 +20,16 @@ class singl_clk_with_ref_test(LiteXModule):
 
         # Assign generics
         self.param_ios.update(
-            p_g_clock_target = clock_target)
+            p_g_CLOCK_TARGET = clock_target)
 
         # Assign ports
         self.param_ios.update(
-            i_refclk = ClockSignal(ref_clock_domain),
-            i_clk0 = ClockSignal(test_clock_domain),
-            i_reset_n = self.RESET_N,
-            i_test_en = self.test_en.storage,
-            o_test_cnt0 = self.test_cnt.status,
-            o_test_complete = self.test_complete.status
+            i_REFCLK = ClockSignal(ref_clock_domain),
+            i_CLK0 = ClockSignal(test_clock_domain),
+            i_RESET_N = self.RESET_N,
+            i_TEST_EN = self.test_en.storage,
+            o_TEST_CNT0 = self.test_cnt.status,
+            o_TEST_COMPLETE = self.test_complete.status
         )
 
         # Create instance and assign params

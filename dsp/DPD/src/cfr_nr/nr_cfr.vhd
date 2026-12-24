@@ -1,376 +1,504 @@
-LIBRARY ieee;
-USE ieee.std_logic_1164.ALL;
-USE ieee.std_logic_unsigned.ALL;
-USE IEEE.math_real.ALL;
-USE ieee.std_logic_arith.ALL;
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.std_logic_unsigned.all;
+use ieee.math_real.all;
+use ieee.std_logic_arith.all;
 
 -- ----------------------------------------------------------------------------
 -- Entity declaration
 -- ------------------------------------ ---------------------------------------
-ENTITY nr_cfr IS
-	GENERIC (nd : NATURAL := 40);
-	PORT (
-			-- Clock related inputs
-			en : IN STD_LOGIC; -- Sample pipeline clock enable
-			sleep : IN STD_LOGIC; -- Sleep signal
-		clk : IN STD_LOGIC; -- Clock
-		reset : IN STD_LOGIC; -- Reset
-		reset_mem_n : IN STD_LOGIC;
-		bypass : IN STD_LOGIC; --  Bypass
-		odd : IN STD_LOGIC;
 
-		-- Data input signals
-		xi : IN STD_LOGIC_VECTOR(15 DOWNTO 0);
-		xq : IN STD_LOGIC_VECTOR(15 DOWNTO 0);
+entity nr_cfr is
+   generic (
+      g_ND : natural := 40
+   );
+   port (
+      -- Clock related inputs
+      EN          : in    std_logic; -- Sample pipeline clock enable
+      SLEEP       : in    std_logic; -- Sleep signal
+      CLK         : in    std_logic; -- Clock
+      RESET       : in    std_logic; -- Reset
+      RESET_MEM_N : in    std_logic;
+      BYPASS      : in    std_logic; --  Bypass
+      ODD         : in    std_logic;
 
-		-- Filter configuration
-		threshold : IN STD_LOGIC_VECTOR(15 DOWNTO 0);
-		-- Coefficient memory interface
-		maddressf0 : IN STD_LOGIC_VECTOR(8 DOWNTO 0);
-		maddressf1 : IN STD_LOGIC_VECTOR(8 DOWNTO 0);
+      -- Data input signals
+      XI          : in    std_logic_vector(15 downto 0);
+      XQ          : in    std_logic_vector(15 downto 0);
 
-		mimo_en : IN STD_LOGIC;
-		sdin : IN STD_LOGIC; -- Data in
-		sclk : IN STD_LOGIC; -- Data clock
-		sen : IN STD_LOGIC; -- Enable signal (active low)
-		sdout : OUT STD_LOGIC; -- Data out
-		oen : OUT STD_LOGIC;
+      -- Filter configuration
+      THRESHOLD   : in    std_logic_vector(15 downto 0);
+      -- Coefficient memory interface
+      MADDRESSF0  : in    std_logic_vector(8 downto 0);
+      MADDRESSF1  : in    std_logic_vector(8 downto 0);
 
-		-- Filter output signals
-		yi : OUT STD_LOGIC_VECTOR(15 DOWNTO 0);
-		yq : OUT STD_LOGIC_VECTOR(15 DOWNTO 0);
-		xen : OUT STD_LOGIC
-	);
-END nr_cfr;
+      MIMO_EN     : in    std_logic;
+      SDIN        : in    std_logic; -- Data in
+      SCLK        : in    std_logic; -- Data clock
+      SEN         : in    std_logic; -- Enable signal (active low)
+      SDOUT       : out   std_logic; -- Data out
+      OEN         : out   std_logic;
+
+      -- Filter output signals
+      YI          : out   std_logic_vector(15 downto 0);
+      YQ          : out   std_logic_vector(15 downto 0);
+      XEN         : out   std_logic
+   );
+end entity nr_cfr;
 
 -- ----------------------------------------------------------------------------
 -- Architecture
 -- ----------------------------------------------------------------------------
-ARCHITECTURE struct OF nr_cfr IS
 
-	COMPONENT nr_gfirhf IS
-		PORT (
-			-- Clock related inputs
-			sleep : IN STD_LOGIC; -- Sleep signal
-			clk : IN STD_LOGIC; -- Clock
-			reset : IN STD_LOGIC; -- Reset
-			reset_mem_n : IN STD_LOGIC;
+architecture struct of nr_cfr is
 
-			bypass : IN STD_LOGIC;
-			odd, half : IN STD_LOGIC;
+   component nr_gfirhf is
+      port (
+         -- Clock related inputs
+         SLEEP       : in    std_logic; -- Sleep signal
+         CLK         : in    std_logic; -- Clock
+         RESET       : in    std_logic; -- Reset
+         RESET_MEM_N : in    std_logic;
 
-			-- Data input signals
-			xi : IN STD_LOGIC_VECTOR(15 DOWNTO 0);
-			xq : IN STD_LOGIC_VECTOR(15 DOWNTO 0);
+         BYPASS      : in    std_logic;
+         ODD         : in    std_logic;
+         HALF        : in    std_logic;
 
-			-- Coefficient memory interface
-			maddressf0 : IN STD_LOGIC_VECTOR(8 DOWNTO 0);
-			maddressf1 : IN STD_LOGIC_VECTOR(8 DOWNTO 0);
+         -- Data input signals
+         XI          : in    std_logic_vector(15 downto 0);
+         XQ          : in    std_logic_vector(15 downto 0);
 
-			mimo_en : IN STD_LOGIC;
-			sdin : IN STD_LOGIC; -- Data in
-			sclk : IN STD_LOGIC; -- Data clock
-			sen : IN STD_LOGIC; -- Enable signal (active low)
-			sdout : OUT STD_LOGIC; -- Data out
-			oen : OUT STD_LOGIC;
+         -- Coefficient memory interface
+         MADDRESSF0  : in    std_logic_vector(8 downto 0);
+         MADDRESSF1  : in    std_logic_vector(8 downto 0);
 
-			-- Filter output signals
-			--yi : OUT STD_LOGIC_VECTOR(24 DOWNTO 0);
-			--yq : OUT STD_LOGIC_VECTOR(24 DOWNTO 0);
-			yi : OUT STD_LOGIC_VECTOR(17 DOWNTO 0);
-			yq : OUT STD_LOGIC_VECTOR(17 DOWNTO 0);
-			xen : OUT STD_LOGIC
-		);
-	END COMPONENT nr_gfirhf;
+         MIMO_EN     : in    std_logic;
+         SDIN        : in    std_logic; -- Data in
+         SCLK        : in    std_logic; -- Data clock
+         SEN         : in    std_logic; -- Enable signal (active low)
+         SDOUT       : out   std_logic; -- Data out
+         OEN         : out   std_logic;
 
-	COMPONENT adder IS
-		GENERIC (
-			res_n : NATURAL := 18;
-			op_n : NATURAL := 18;
-			addi : NATURAL := 1);
-		PORT (
-			dataa : IN STD_LOGIC_VECTOR (op_n - 1 DOWNTO 0);
-			datab : IN STD_LOGIC_VECTOR (op_n - 1 DOWNTO 0);
-			res : OUT STD_LOGIC_VECTOR (res_n - 1 DOWNTO 0)
-		);
-	END COMPONENT adder;
+         -- Filter output signals
+         -- yi : OUT STD_LOGIC_VECTOR(24 DOWNTO 0);
+         -- yq : OUT STD_LOGIC_VECTOR(24 DOWNTO 0);
+         YI          : out   std_logic_vector(17 downto 0);
+         YQ          : out   std_logic_vector(17 downto 0);
+         XEN         : out   std_logic
+      );
+   end component nr_gfirhf;
 
-	COMPONENT nr_sqroot IS
-		GENERIC (
-			mul_n : NATURAL := 18;
-			root : BOOLEAN);
-		PORT (
-			clk, reset_n, data_valid : IN STD_LOGIC;
-			A_in : IN STD_LOGIC_VECTOR(2 * mul_n - 1 DOWNTO 0);
-			B_out : OUT STD_LOGIC_VECTOR(mul_n - 1 DOWNTO 0)
-		);
-	END COMPONENT nr_sqroot;
+   component adder is
+      generic (
+         g_RES_N : natural := 18;
+         g_OP_N  : natural := 18;
+         g_ADDI  : natural := 1
+      );
+      port (
+         DATAA : in    std_logic_vector (g_OP_N - 1 downto 0);
+         DATAB : in    std_logic_vector (g_OP_N - 1 downto 0);
+         RES   : out   std_logic_vector (g_RES_N - 1 downto 0)
+      );
+   end component adder;
 
-	COMPONENT nr_division IS
-		GENERIC (mul_n : NATURAL := 18);
-		PORT (
-			clk, reset_n, data_valid : IN STD_LOGIC;
-			A_in : IN STD_LOGIC_VECTOR(17 DOWNTO 0);
-			B_in : IN STD_LOGIC_VECTOR(17 DOWNTO 0);
-			Z_out : OUT STD_LOGIC_VECTOR(17 DOWNTO 0));
-	END COMPONENT nr_division;
+   component nr_sqroot is
+      generic (
+         g_MUL_N : natural := 18;
+         g_ROOT  : boolean
+      );
+      port (
+         CLK        : in    std_logic;
+         RESET_N    : in    std_logic;
+         DATA_VALID : in    std_logic;
+         A_IN       : in    std_logic_vector(2 * g_MUL_N - 1 downto 0);
+         B_OUT      : out   std_logic_vector(g_MUL_N - 1 downto 0)
+      );
+   end component nr_sqroot;
 
-	SIGNAL xi1, xq1, threshold1, sig7, sig8, e, c, sig9, sig10, f, y, o, b, xq2, xi2, b1 : STD_LOGIC_VECTOR (17 DOWNTO 0);
-	--SIGNAL sig3, sig4, sig5, sig6 : STD_LOGIC_VECTOR (35 DOWNTO 0);
-	SIGNAL sig1, sig2, sig11, sig12 : SIGNED(35 DOWNTO 0);
+   component nr_division is
+      generic (
+         g_MUL_N : natural := 18
+      );
+      port (
+         CLK        : in    std_logic;
+         RESET_N    : in    std_logic;
+         DATA_VALID : in    std_logic;
+         A_IN       : in    std_logic_vector(17 downto 0);
+         B_IN       : in    std_logic_vector(17 downto 0);
+         Z_OUT      : out   std_logic_vector(17 downto 0)
+      );
+   end component nr_division;
 
-	TYPE array1 IS ARRAY (0 TO 20) OF STD_LOGIC;
-	SIGNAL sign, sleep1 : array1;
+   signal xi1             : std_logic_vector (17 downto 0);
+   signal xq1             : std_logic_vector (17 downto 0);
+   signal threshold1      : std_logic_vector (17 downto 0);
+   signal sig7            : std_logic_vector (17 downto 0);
+   signal sig8            : std_logic_vector (17 downto 0);
+   signal e               : std_logic_vector (17 downto 0);
+   signal c               : std_logic_vector (17 downto 0);
+   signal sig9            : std_logic_vector (17 downto 0);
+   signal sig10           : std_logic_vector (17 downto 0);
+   signal f               : std_logic_vector (17 downto 0);
+   signal y               : std_logic_vector (17 downto 0);
+   signal o               : std_logic_vector (17 downto 0);
+   signal b               : std_logic_vector (17 downto 0);
+   signal xq2             : std_logic_vector (17 downto 0);
+   signal xi2             : std_logic_vector (17 downto 0);
+   signal b1              : std_logic_vector (17 downto 0);
+   -- SIGNAL sig3, sig4, sig5, sig6 : STD_LOGIC_VECTOR (35 DOWNTO 0);
+   signal sig1            : signed(35 downto 0);
+   signal sig2            : signed(35 downto 0);
+   signal sig11           : signed(35 downto 0);
+   signal sig12           : signed(35 downto 0);
 
-	CONSTANT DELAY: integer := 66;  -- delay of CFR
-	
-	TYPE array2 IS ARRAY (0 TO DELAY) OF STD_LOGIC_VECTOR(17 DOWNTO 0);
-	SIGNAL xi_reg, xq_reg : array2;
+   type t_ARRAY1 is array (0 to 20) of std_logic;
 
-	SIGNAL xen1, data_valid, gfir_sleep : STD_LOGIC;
-	--SIGNAL o1, f1 : STD_LOGIC_VECTOR (24 DOWNTO 0);
-	SIGNAL o1, f1 : STD_LOGIC_VECTOR (17 DOWNTO 0);
+   signal sign,    sleep1 : t_ARRAY1;
 
-	SIGNAL selsig : STD_LOGIC_VECTOR(7 DOWNTO 0);
-	CONSTANT LE : INTEGER := 1;
-	TYPE array3 IS ARRAY (0 TO LE) OF STD_LOGIC_VECTOR(17 DOWNTO 0);
-	SIGNAL cpom, cpom2 : array3;
-	SIGNAL max, min, cprim, cprim2 : STD_LOGIC_VECTOR(17 DOWNTO 0);
+   constant c_DELAY       : integer := 66;                 -- delay of CFR
 
-	SIGNAL sig13, sig14 : STD_LOGIC_VECTOR(15 DOWNTO 0);
-	CONSTANT one : STD_LOGIC_VECTOR(17 DOWNTO 0) := "01" & x"0000";
-	CONSTANT zero : STD_LOGIC_VECTOR(17 DOWNTO 0) := (OTHERS => '0');
+   type t_ARRAY2 is array (0 to c_DELAY) of std_logic_vector(17 downto 0);
 
-	SIGNAL sig3a, sig4a, sig5a, sig6a : STD_LOGIC_VECTOR(23 DOWNTO 0); --temp
-	SIGNAL ea : STD_LOGIC_VECTOR(11 DOWNTO 0); --temp
-	SIGNAL eb : STD_LOGIC_VECTOR(17 DOWNTO 0); --temp
-	SIGNAL ovr : STD_LOGIC;
-	
-	
+   signal xi_reg,  xq_reg : t_ARRAY2;
 
-BEGIN
+   signal xen1            : std_logic;
+   signal data_valid      : std_logic;
+   signal gfir_sleep      : std_logic;
+   -- SIGNAL o1, f1 : STD_LOGIC_VECTOR (24 DOWNTO 0);
+   signal o1,      f1     : std_logic_vector (17 downto 0);
 
-	threshold1 <= "00" & threshold;
-	data_valid <= xen1 AND en;
-	xen <= data_valid;
-	gfir_sleep <= sleep OR NOT en;
-	PROCESS (clk) IS
-	BEGIN
-		IF clk'event AND clk = '1' THEN
-			IF (data_valid = '1') THEN
-				xi1 <= xi(15) & xi & '0';
-				xq1 <= xq(15) & xq & '0';
-			END IF;
-		END IF;
-	END PROCESS;
+   signal   selsig        : std_logic_vector(7 downto 0);
+   constant c_LE          : integer := 1;
 
-	PROCESS (clk)
-	BEGIN
-		IF rising_edge(clk) THEN
-			IF (data_valid = '1') THEN
-				sig1 <= signed(xi1) * signed(xi1);
-				sig2 <= signed(xq1) * signed(xq1);
-				sig3a <= STD_LOGIC_VECTOR(sig1(33 DOWNTO 10));--temp
-	            sig4a <= STD_LOGIC_VECTOR(sig2(33 DOWNTO 10));--temp
-			END IF;
-		END IF;
-	END PROCESS;
-	--sig3 <= STD_LOGIC_VECTOR(sig1(33 DOWNTO 0)) & "00";
-	--sig4 <= STD_LOGIC_VECTOR(sig2(33 DOWNTO 0)) & "00";
+   type t_ARRAY3 is array (0 to c_LE) of std_logic_vector(17 downto 0);
 
-	
+   signal cpom,    cpom2  : t_ARRAY3;
+   signal max             : std_logic_vector(17 downto 0);
+   signal min             : std_logic_vector(17 downto 0);
+   signal cprim           : std_logic_vector(17 downto 0);
+   signal cprim2          : std_logic_vector(17 downto 0);
 
-	--Adder1 : adder GENERIC MAP(res_n => 36, op_n => 36, addi => 1) PORT MAP(dataa => sig3, datab => sig4, res => sig5);
-	Adder1a : adder GENERIC MAP(res_n => 24, op_n => 24, addi => 1) PORT MAP(dataa => sig3a, datab => sig4a, res => sig5a);  --temp
+   signal   sig13, sig14  : std_logic_vector(15 downto 0);
+   constant c_ONE         : std_logic_vector(17 downto 0) := "01" & x"0000";
+   constant c_ZERO        : std_logic_vector(17 downto 0) := (others => '0');
 
-	PROCESS (clk) IS
-	BEGIN
-		IF clk'event AND clk = '1' THEN
-			IF (data_valid = '1') THEN
-				--sig6 <= sig5;
-				sig6a <= sig5a; --temp
-			END IF;
-		END IF;
-	END PROCESS;
-	--Sqroot1 : nr_sqroot GENERIC MAP(mul_n => 18, root => true) PORT MAP(clk => clk, reset_n => reset, data_valid => data_valid, A_in => sig6, B_out => e);
-	Sqroot1a : nr_sqroot GENERIC MAP(mul_n => 12, root => true) PORT MAP(clk => clk, reset_n => reset, data_valid => data_valid, A_in => sig6a, B_out => ea);--temp
-	eb <= ea &"000000";
-	--Adder2 : adder GENERIC MAP(res_n => 18, op_n => 18, addi => 0) PORT MAP(dataa => e, datab => threshold1, res => sig7);
-	Adder2 : adder GENERIC MAP(res_n => 18, op_n => 18, addi => 0) PORT MAP(dataa => eb, datab => threshold1, res => sig7); --temp
-	sign(0) <= sig7(17);
+   signal sig3a           : std_logic_vector(23 downto 0);
+   signal sig4a           : std_logic_vector(23 downto 0);
+   signal sig5a           : std_logic_vector(23 downto 0);
+   signal sig6a           : std_logic_vector(23 downto 0); -- temp
+   signal ea              : std_logic_vector(11 downto 0); -- temp
+   signal eb              : std_logic_vector(17 downto 0); -- temp
+   signal ovr             : std_logic;
 
-	--Div1 : nr_division GENERIC MAP(mul_n => 18) PORT MAP(clk => clk, reset_n => reset, data_valid => data_valid, A_in => threshold1, B_in => e, Z_out => sig8);
-	Div1 : nr_division GENERIC MAP(mul_n => 18) PORT MAP(clk => clk, reset_n => reset, data_valid => data_valid, A_in => threshold1, B_in => eb, Z_out => sig8);  -- temp
+begin
 
-	sleep1(0) <= sleep;
-	lab0 : FOR i IN 1 TO 19 GENERATE
-		PROCESS (clk) IS
-		BEGIN
-			IF clk'event AND clk = '1' THEN
-				IF (data_valid = '1') THEN
-					sign(i) <= sign(i - 1);
-					sleep1(i) <= sleep1(i - 1);
-				END IF;
-			END IF;
-		END PROCESS;
-	END GENERATE;
+   threshold1 <= "00" & THRESHOLD;
+   data_valid <= xen1 and EN;
+   XEN        <= data_valid;
+   gfir_sleep <= SLEEP or NOT EN;
 
-	c <= sig8 WHEN (sign(19) = '0' AND sleep1(19) = '0') ELSE
-		one;
+   xi1_proc : process (CLK) is
+   begin
 
-	PROCESS (clk) IS
-		VARIABLE pommin : STD_LOGIC_VECTOR(17 DOWNTO 0);
-	BEGIN
-		IF clk'event AND clk = '1' THEN
-			IF (data_valid = '1') THEN
+      if CLK'event and CLK = '1' then
+         if (data_valid = '1') then
+            xi1 <= XI(15) & XI & '0';
+            xq1 <= XQ(15) & XQ & '0';
+         end if;
+      end if;
 
-				IF (min = cpom(LE)) THEN
-					cprim <= cpom(LE);
-				ELSE
-					cprim <= one;
-				END IF;
+   end process xi1_proc;
 
-				cpom(0) <= c;
-				pommin := c;
-				FOR i IN 0 TO LE - 1 LOOP
-					cpom(i + 1) <= cpom(i);
-					IF (pommin > cpom(i)) THEN
-						pommin := cpom(i);
-					END IF;
-				END LOOP;
-			END IF;
-		END IF;
-		min <= pommin;
-	END PROCESS;
+   sig1_proc : process (CLK) is
+   begin
 
-	PROCESS (clk) IS
-		VARIABLE pommax : STD_LOGIC_VECTOR(17 DOWNTO 0);
-	BEGIN
-		IF clk'event AND clk = '1' THEN
-			IF (data_valid = '1') THEN
+      if rising_edge(CLK) then
+         if (data_valid = '1') then
+            sig1  <= signed(xi1) * signed(xi1);
+            sig2  <= signed(xq1) * signed(xq1);
+            sig3a <= STD_LOGIC_VECTOR(sig1(33 downto 10)); -- temp
+            sig4a <= STD_LOGIC_VECTOR(sig2(33 downto 10)); -- temp
+         end if;
+      end if;
 
-				IF (max = cpom2(0)) THEN
-					cprim2 <= cpom2(0);
-				ELSE
-					cprim2 <= one;
-				END IF;
+   end process sig1_proc;
 
-				cpom2(0) <= cprim;
-				pommax := cprim;
-				FOR i IN 0 TO LE - 1 LOOP
-					cpom2(i + 1) <= cpom2(i);
-					IF (pommax > cpom2(i)) THEN
-						pommax := cpom2(i);
-					END IF;
-				END LOOP;
-			END IF;
-		END IF;
-		max <= pommax;
-	END PROCESS;
+   -- sig3 <= STD_LOGIC_VECTOR(sig1(33 DOWNTO 0)) & "00";
+   -- sig4 <= STD_LOGIC_VECTOR(sig2(33 DOWNTO 0)) & "00";
 
-	PROCESS (clk)
-	BEGIN
-		IF rising_edge(clk) THEN
-			IF (data_valid = '1') THEN
-				sig10 <= one - cprim2 - f;
-				IF (sig10(17) = '0') THEN
-					y <= sig10;
-				ELSE
-					y <= zero;
-				END IF;
-			END IF;
-		END IF;
-	END PROCESS;
-	gfir : nr_gfirhf PORT MAP(
-		sleep => gfir_sleep,
-		clk => clk,
-		reset => reset,
-		reset_mem_n => reset_mem_n,
-		bypass => '0',
-		xi => y(17 DOWNTO 2),
-		xq => y(17 DOWNTO 2),
-		maddressf0 => maddressf0,
-		maddressf1 => maddressf1,
-		mimo_en => mimo_en,
-		sdin => sdin,
-		sclk => sclk,
-		sen => sen,
-		sdout => sdout,
-		oen => oen,
-		yi => o1,
-		yq => f1,
-		xen => xen1,
-		odd => odd,
-		half => '1');
+   -- Adder1 : adder GENERIC MAP(res_n => 36, op_n => 36, addi => 1) PORT MAP(dataa => sig3, datab => sig4, res => sig5);
+   inst_adder1a : adder
+      generic map (
+         g_RES_N => 24, g_OP_N => 24, g_ADDI => 1
+      )
+      port map (
+         DATAA => sig3a,
+         DATAB => sig4a,
+         RES   => sig5a
+      );  -- temp
 
-	--o <= o1(23 DOWNTO 6);
-	--f <= f1(24 DOWNTO 7);
-	o <= o1(16 DOWNTO 0)&'0';
-	f <= f1(17 DOWNTO 0);
+   sig6a_proc : process (CLK) is
+   begin
 
-	Adder5 : adder GENERIC MAP(res_n => 18, op_n => 18, addi => 0) PORT MAP(dataa => one, datab => o, res => b1);
+      if CLK'event and CLK = '1' then
+         if (data_valid = '1') then
+            -- sig6 <= sig5;
+            sig6a <= sig5a; -- temp
+         end if;
+      end if;
 
-	PROCESS (clk) IS
-	BEGIN
-		IF clk'event AND clk = '1' THEN
-			IF (data_valid = '1') THEN
-				b <= b1;
-			END IF;
-		END IF;
-	END PROCESS;
+   end process sig6a_proc;
 
-	xi_reg(0) <= xi1;
-	xq_reg(0) <= xq1;
+   -- Sqroot1 : nr_sqroot GENERIC MAP(mul_n => 18, root => true) PORT MAP(clk => clk, reset_n => reset, data_valid => data_valid, A_in => sig6, B_out => e);
+   inst_sqroot1a : nr_sqroot
+      generic map (
+         g_MUL_N => 12, g_ROOT => true
+      )
+      port map (
+         CLK        => CLK,
+         RESET_N    => RESET,
+         DATA_VALID => data_valid,
+         A_IN       => sig6a,
+         B_OUT      => ea
+      ); -- temp
 
-	--lab1 : FOR i IN 1 TO 66 GENERATE
-	lab1 : FOR i IN 1 TO DELAY GENERATE
-		PROCESS (clk) IS
-		BEGIN
-			IF clk'event AND clk = '1' THEN
-				IF (data_valid = '1') THEN
-					xi_reg(i) <= xi_reg(i - 1);
-					xq_reg(i) <= xq_reg(i - 1);
-				END IF;
-			END IF;
-		END PROCESS;
-	END GENERATE;
+   eb <= ea & "000000";
+   -- Adder2 : adder GENERIC MAP(res_n => 18, op_n => 18, addi => 0) PORT MAP(dataa => e, datab => threshold1, res => sig7);
+   inst_adder2 : adder
+      generic map (
+         g_RES_N => 18, g_OP_N => 18, g_ADDI => 0
+      )
+      port map (
+         DATAA => eb,
+         DATAB => threshold1,
+         RES   => sig7
+      ); -- temp
 
-	--selsig <= "01000010"; --66
-	PROCESS (clk) IS
-	BEGIN
-		IF clk'event AND clk = '1' THEN
-			IF (data_valid = '1') THEN
-				xi2 <= xi_reg(DELAY);
-				xq2 <= xq_reg(DELAY);
-			END IF;
-		END IF;
-	END PROCESS;
+   sign(0) <= sig7(17);
 
-	PROCESS (clk)
-	BEGIN
-		IF rising_edge(clk) THEN
-			IF (data_valid = '1') THEN
-				sig11 <= signed(xi2) * signed(b);
-				sig12 <= signed(xq2) * signed(b);
-			END IF;
-		END IF;
-	END PROCESS;
-	sig13 <= STD_LOGIC_VECTOR(sig11(32 DOWNTO 17));
-	sig14 <= STD_LOGIC_VECTOR(sig12(32 DOWNTO 17));
+   -- Div1 : nr_division GENERIC MAP(mul_n => 18) PORT MAP(clk => clk, reset_n => reset, data_valid => data_valid, A_in => threshold1, B_in => e, Z_out => sig8);
+   inst_div1 : nr_division
+      generic map (
+         g_MUL_N => 18
+      )
+      port map (
+         CLK        => CLK,
+         RESET_N    => RESET,
+         DATA_VALID => data_valid,
+         A_IN       => threshold1,
+         B_IN       => eb,
+         Z_OUT      => sig8
+      );  -- temp
 
-	PROCESS (clk) IS
-	BEGIN
-		IF clk'event AND clk = '1' THEN
-			IF (data_valid = '1') THEN
-				IF bypass = '0' THEN
-					yi <= sig13;
-					yq <= sig14;
-				ELSE
-					yi <= xi2(16 DOWNTO 1);
-					yq <= xq2(16 DOWNTO 1);
-				END IF;
-			END IF;
-		END IF;
-	END PROCESS;
+   sleep1(0) <= SLEEP;
 
-END ARCHITECTURE struct;
+   lab0 : for i in 1 to 19 generate
+
+      if_proc : process (CLK) is
+      begin
+
+         if CLK'event and CLK = '1' then
+            if (data_valid = '1') then
+               sign(i)   <= sign(i - 1);
+               sleep1(i) <= sleep1(i - 1);
+            end if;
+         end if;
+
+      end process if_proc;
+
+   end generate lab0;
+
+   c <= sig8 when (sign(19) = '0' and sleep1(19) = '0') else
+        c_ONE;
+
+   cprim_proc : process (CLK) is
+
+      variable pommin : std_logic_vector(17 downto 0);
+
+   begin
+
+      if CLK'event and CLK = '1' then
+         if (data_valid = '1') then
+            if (min = cpom(c_LE)) then
+               cprim <= cpom(c_LE);
+            else
+               cprim <= c_ONE;
+            end if;
+
+            cpom(0) <= c;
+            pommin  := c;
+            for i in 0 to c_LE - 1 loop
+               cpom(i + 1) <= cpom(i);
+               if (pommin > cpom(i)) then
+                  pommin := cpom(i);
+               end if;
+            end loop;
+         end if;
+      end if;
+
+      min <= pommin;
+
+   end process cprim_proc;
+
+   cprim2_proc : process (CLK) is
+
+      variable pommax : std_logic_vector(17 downto 0);
+
+   begin
+
+      if CLK'event and CLK = '1' then
+         if (data_valid = '1') then
+            if (max = cpom2(0)) then
+               cprim2 <= cpom2(0);
+            else
+               cprim2 <= c_ONE;
+            end if;
+
+            cpom2(0) <= cprim;
+            pommax   := cprim;
+            for i in 0 to c_LE - 1 loop
+               cpom2(i + 1) <= cpom2(i);
+               if (pommax > cpom2(i)) then
+                  pommax := cpom2(i);
+               end if;
+            end loop;
+         end if;
+      end if;
+
+      max <= pommax;
+
+   end process cprim2_proc;
+
+   sig10_proc : process (CLK) is
+   begin
+
+      if rising_edge(CLK) then
+         if (data_valid = '1') then
+            sig10 <= c_ONE - cprim2 - f;
+            if (sig10(17) = '0') then
+               y <= sig10;
+            else
+               y <= c_ZERO;
+            end if;
+         end if;
+      end if;
+
+   end process sig10_proc;
+
+   inst_gfir : nr_gfirhf
+      port map (
+         SLEEP       => gfir_sleep,
+         CLK         => CLK,
+         RESET       => RESET,
+         RESET_MEM_N => RESET_MEM_N,
+         BYPASS      => '0',
+         XI          => y(17 downto 2),
+         XQ          => y(17 downto 2),
+         MADDRESSF0  => MADDRESSF0,
+         MADDRESSF1  => MADDRESSF1,
+         MIMO_EN     => MIMO_EN,
+         SDIN        => SDIN,
+         SCLK        => SCLK,
+         SEN         => SEN,
+         SDOUT       => SDOUT,
+         OEN         => OEN,
+         YI          => o1,
+         YQ          => f1,
+         XEN         => xen1,
+         ODD         => ODD,
+         HALF        => '1'
+      );
+
+   -- o <= o1(23 DOWNTO 6);
+   -- f <= f1(24 DOWNTO 7);
+   o <= o1(16 downto 0) & '0';
+   f <= f1(17 downto 0);
+
+   inst_adder5 : adder
+      generic map (
+         g_RES_N => 18, g_OP_N => 18, g_ADDI => 0
+      )
+      port map (
+         DATAA => c_ONE,
+         DATAB => o,
+         RES   => b1
+      );
+
+   b_proc : process (CLK) is
+   begin
+
+      if CLK'event and CLK = '1' then
+         if (data_valid = '1') then
+            b <= b1;
+         end if;
+      end if;
+
+   end process b_proc;
+
+   xi_reg(0) <= xi1;
+   xq_reg(0) <= xq1;
+
+   -- lab1 : FOR i IN 1 TO 66 GENERATE
+
+   lab1 : for i in 1 to c_DELAY generate
+
+      if_proc2 : process (CLK) is
+      begin
+
+         if CLK'event and CLK = '1' then
+            if (data_valid = '1') then
+               xi_reg(i) <= xi_reg(i - 1);
+               xq_reg(i) <= xq_reg(i - 1);
+            end if;
+         end if;
+
+      end process if_proc2;
+
+   end generate lab1;
+
+   -- selsig <= "01000010"; --66
+   xi2_proc : process (CLK) is
+   begin
+
+      if CLK'event and CLK = '1' then
+         if (data_valid = '1') then
+            xi2 <= xi_reg(c_DELAY);
+            xq2 <= xq_reg(c_DELAY);
+         end if;
+      end if;
+
+   end process xi2_proc;
+
+   sig11_proc : process (CLK) is
+   begin
+
+      if rising_edge(CLK) then
+         if (data_valid = '1') then
+            sig11 <= signed(xi2) * signed(b);
+            sig12 <= signed(xq2) * signed(b);
+         end if;
+      end if;
+
+   end process sig11_proc;
+
+   sig13 <= STD_LOGIC_VECTOR(sig11(32 downto 17));
+   sig14 <= STD_LOGIC_VECTOR(sig12(32 downto 17));
+
+   yi_proc : process (CLK) is
+   begin
+
+      if CLK'event and CLK = '1' then
+         if (data_valid = '1') then
+            if BYPASS = '0' then
+               YI <= sig13;
+               YQ <= sig14;
+            else
+               YI <= xi2(16 downto 1);
+               YQ <= xq2(16 downto 1);
+            end if;
+         end if;
+      end if;
+
+   end process yi_proc;
+
+end architecture struct;

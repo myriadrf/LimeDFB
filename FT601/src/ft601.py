@@ -228,88 +228,88 @@ class FT601(LiteXModule):
 
         # FTDI arbiter
         # ------------
-        self.ft601_arbiter = VHDLInstance(platform, "FT601_arb",
+        self.ft601_arbiter = VHDLInstance(platform, "ft601_arb",
             files = ["gateware/LimeDFB/FT601/src/FT601_arb.vhd"],
 
             # Parameters
-            p_FT_data_width     = FT_data_width,
-            p_EP82_fifo_rwidth  = FIFORD_SIZE(EP82_wwidth, FT_data_width, EP82_wrusedw_width),
-            p_EP82_wsize        = EP82_wsize,
-            p_EP83_fifo_rwidth  = FIFORD_SIZE(EP83_wwidth, FT_data_width, EP83_wrusedw_width),
-            p_EP83_wsize        = EP83_wsize,
+            p_g_FT_DATA_WIDTH    = FT_data_width,
+            p_g_EP82_FIFO_RWIDTH = FIFORD_SIZE(EP82_wwidth, FT_data_width, EP82_wrusedw_width),
+            p_g_EP82_WSIZE       = EP82_wsize,
+            p_g_EP83_FIFO_RWIDTH = FIFORD_SIZE(EP83_wwidth, FT_data_width, EP83_wrusedw_width),
+            p_g_EP83_WSIZE       = EP83_wsize,
 
             # Clk/Rst.
-            i_clk               = ClockSignal("ft601"),
-            i_reset_n           = ~ResetSignal("ft601"),
-            i_enable            = Constant(1, 1),
+            i_CLK               = ClockSignal("ft601"),
+            i_RESET_N           = ~ResetSignal("ft601"),
+            i_ENABLE            = Constant(1, 1),
 
             # Control EP PC->FPGA.
-            o_EP02_fifo_data    = self.EP02_fifo.din,
-            o_EP02_fifo_wr      = self.EP02_fifo.we,
-            i_EP02_fifo_wrempty = ~self.EP02_fifo.readable,
+            o_EP02_FIFO_DATA    = self.EP02_fifo.din,
+            o_EP02_FIFO_WR      = self.EP02_fifo.we,
+            i_EP02_FIFO_WREMPTY = ~self.EP02_fifo.readable,
 
             # Control EP FPGA->PC.
-            i_EP82_fifo_data    = self.EP82_fifo.dout,
-            o_EP82_fifo_rd      = EP82_fifo_rdreq,
-            i_EP82_fifo_rdusedw = self.EP82_fifo.level,
+            i_EP82_FIFO_DATA    = self.EP82_fifo.dout,
+            o_EP82_FIFO_RD      = EP82_fifo_rdreq,
+            i_EP82_FIFO_RDUSEDW = self.EP82_fifo.level,
 
             # Stream EP PC->FPGA.
-            o_EP03_fifo_data    = self.EP03_sink.data,
-            o_EP03_fifo_wr      = self.EP03_fifo_status.busy_in,
-            i_EP03_fifo_wrempty = EP03_rdy,
+            o_EP03_FIFO_DATA    = self.EP03_sink.data,
+            o_EP03_FIFO_WR      = self.EP03_fifo_status.busy_in,
+            i_EP03_FIFO_WREMPTY = EP03_rdy,
 
             # Stream EP FPGA->PC.
-            i_EP83_fifo_data    = EP83_FIFO_data_reg,
-            o_EP83_fifo_rd      = self.EP83_fifo_status.busy_in,
-            i_EP83_fifo_rdusedw = EP83_fifo_rdusedw,
+            i_EP83_FIFO_DATA    = EP83_FIFO_data_reg,
+            o_EP83_FIFO_RD      = self.EP83_fifo_status.busy_in,
+            i_EP83_FIFO_RDUSEDW = EP83_fifo_rdusedw,
 
-            o_fsm_epgo          = arb_en,
-            o_fsm_rdwr          = arb_rd_wr,
-            o_fsm_ch            = arb_nth_ch,
-            i_fsm_rdy           = fsm_rdy,
-            i_fsm_rddata_valid  = fsm_rd_data_valid,
-            i_fsm_rddata        = fsm_rd_data,
-            i_fsm_wrdata_req    = fsm_wr_data_req,
-            o_fsm_wrdata        = fsm_wr_data,
-            i_ep_status         = data_i[8:16],
+            o_FSM_EPGO          = arb_en,
+            o_FSM_RDWR          = arb_rd_wr,
+            o_FSM_CH            = arb_nth_ch,
+            i_FSM_RDY           = fsm_rdy,
+            i_FSM_RDDATA_VALID  = fsm_rd_data_valid,
+            i_FSM_RDDATA        = fsm_rd_data,
+            i_FSM_WRDATA_REQ    = fsm_wr_data_req,
+            o_FSM_WRDATA        = fsm_wr_data,
+            i_EP_STATUS         = data_i[8:16],
         )
 
         # FTDI fsm
         # --------
-        self.ft601 = VHDLInstance(platform, "FT601",
+        self.ft601 = VHDLInstance(platform, "ft601",
             files = ["gateware/LimeDFB/FT601/src/FT601.vhd"],
 
             # Parameters
-            p_FT_data_width = FT_data_width,
-            p_FT_be_width   = FT_be_width,
-            p_EP82_wsize    = EP82_wsize,
-            p_EP83_wsize    = EP83_wsize,
+            p_g_FT_DATA_WIDTH = FT_data_width,
+            p_g_FT_BE_WIDTH   = FT_be_width,
+            p_g_EP82_WSIZE    = EP82_wsize,
+            p_g_EP83_WSIZE    = EP83_wsize,
 
             # Clk/Rst.
-            i_clk           = ClockSignal("ft601"),
-            i_reset_n       = ~ResetSignal("ft601"),
+            i_CLK           = ClockSignal("ft601"),
+            i_RESET_N       = ~ResetSignal("ft601"),
 
-            i_trnsf_en      = arb_en,
-            o_ready         = fsm_rdy,
-            i_rd_wr         = arb_rd_wr,
-            i_ch_n          = arb_nth_ch,
+            i_TRNSF_EN      = arb_en,
+            o_READY         = fsm_rdy,
+            i_RD_WR         = arb_rd_wr,
+            i_CH_N          = arb_nth_ch,
 
             # FSM.
-            o_RD_data_valid = fsm_rd_data_valid,
-            o_RD_data       = fsm_rd_data,
-            o_WR_data_req   = fsm_wr_data_req,
-            i_WR_data       = fsm_wr_data,
+            o_RD_DATA_VALID = fsm_rd_data_valid,
+            o_RD_DATA       = fsm_rd_data,
+            o_WR_DATA_REQ   = fsm_wr_data_req,
+            i_WR_DATA       = fsm_wr_data,
 
             # Physical device.
-            o_wr_n          = pads.WRn,
-            i_rxf_n         = pads.RXFn,
-            o_data_o        = data_o,
-            i_data_i        = data_i,
-            o_data_oe       = data_oe,
-            o_be_o          = be_o,
-            i_be_i          = be_i,
-            o_be_oe         = be_oe,
-            i_txe_n         = pads.TXEn,
+            o_WR_N          = pads.WRn,
+            i_RXF_N         = pads.RXFn,
+            o_DATA_O        = data_o,
+            i_DATA_I        = data_i,
+            o_DATA_OE       = data_oe,
+            o_BE_O          = be_o,
+            i_BE_I          = be_i,
+            o_BE_OE         = be_oe,
+            i_TXE_N         = pads.TXEn,
         )
 
         self.specials += Tristate(pads.BE, o=be_o, oe=be_oe, i=be_i)

@@ -22,32 +22,32 @@ class QADPD(LiteXModule):
         self.reset_n = Signal(reset=1)
         self.reset_mem_n = Signal(reset=1)
 
-        self.qadpd_inst = VHDLInstance(platform, "QADPD",
+        self.qadpd_inst = VHDLInstance(platform, "qadpd",
             files = [
                 "gateware/LimeDFB/dsp/DPD/src/adpd/QADPD.vhd",
                 "gateware/LimeDFB/dsp/DPD/src/adpd/adder.vhd",
             ],
 
             # Generics
-            p_n=n,
-            p_m=m,
-            p_mul_n=mul_n,
+            p_g_N=n,
+            p_g_M=m,
+            p_g_MUL_N=mul_n,
 
             # Clocks / resets
-            i_clk=ClockSignal(clk_domain),
-            i_sclk=self.sclk,
-            i_reset_n=self.reset_n,
-            i_reset_mem_n=self.reset_mem_n,
+            i_CLK=ClockSignal(clk_domain),
+            i_SCLK=self.sclk,
+            i_RESET_N=self.reset_n,
+            i_RESET_MEM_N=self.reset_mem_n,
 
             # Input samples
-            i_xpi=self.xpi,
-            i_xpq=self.xpq,
+            i_XPI=self.xpi,
+            i_XPQ=self.xpq,
 
             # Output samples
-            o_ypi=self.ypi,
-            o_ypq=self.ypq,
+            o_YPI=self.ypi,
+            o_YPQ=self.ypq,
 
             # SPI/config inputs
-            i_spi_ctrl=self.spi_ctrl,
-            i_spi_data=self.spi_data,
+            i_SPI_CTRL=self.spi_ctrl,
+            i_SPI_DATA=self.spi_data,
         )

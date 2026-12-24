@@ -468,37 +468,37 @@ class TxDsp1Ch(LiteXModule):
             ],
 
             # Generics
-            p_TXCHAINCFG_START_ADDR = txchaincfg_start_addr,
-            p_CFR0CFG_START_ADDR    = cfr0cfg_start_addr,
-            p_CFR1CFG_START_ADDR    = cfr1cfg_start_addr,
-            p_FIR0CFG_START_ADDR    = fir0cfg_start_addr,
-            p_FIR1CFG_START_ADDR    = fir1cfg_start_addr,
+            p_g_TXCHAINCFG_START_ADDR = txchaincfg_start_addr,
+            p_g_CFR0CFG_START_ADDR    = cfr0cfg_start_addr,
+            p_g_CFR1CFG_START_ADDR    = cfr1cfg_start_addr,
+            p_g_FIR0CFG_START_ADDR    = fir0cfg_start_addr,
+            p_g_FIR1CFG_START_ADDR    = fir1cfg_start_addr,
 
             # Clocks
-            i_clk1    = ClockSignal(clk_domain),
-            i_en      = self.en,
+            i_CLK1    = ClockSignal(clk_domain),
+            i_EN      = self.en,
 
             # Reset
-            i_reset_n = self.reset_n,
+            i_RESET_N = self.reset_n,
 
             # Block inputs/outputs
-            i_xi      = self.xi,
-            i_xq      = self.xq,
-            o_yi      = self.yi,
-            o_yq      = self.yq,
+            i_XI      = self.xi,
+            i_XQ      = self.xq,
+            o_YI      = self.yi,
+            o_YQ      = self.yq,
 
             # SPI interface
-            i_sdin    = self.sdin,
-            i_sclk    = self.sclk,
-            i_sen     = self.sen,
-            o_sdout   = self.sdout,
+            i_SDIN    = self.sdin,
+            i_SCLK    = self.sclk,
+            i_SEN     = self.sen,
+            o_SDOUT   = self.sdout,
 
-            o_sel_buffer_source = self.sel_buffer_source,
-            o_sel_moni_source = self.sel_moni_source,
+            o_SEL_BUFFER_SOURCE = self.sel_buffer_source,
+            o_SEL_MONI_SOURCE = self.sel_moni_source,
 
             # DPD control signals
-            o_adpd_ctrl_reg = self.adpd_ctrl_reg,
-            o_adpd_data_reg = self.adpd_data_reg,
-            o_mem_start_write = self.mem_start_write,
-            i_mem_full = self.mem_full,
+            o_ADPD_CTRL_REG = self.adpd_ctrl_reg,
+            o_ADPD_DATA_REG = self.adpd_data_reg,
+            o_MEM_START_WRITE = self.mem_start_write,
+            i_MEM_FULL = self.mem_full,
         )

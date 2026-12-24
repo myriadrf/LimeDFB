@@ -23,12 +23,12 @@ class clk_no_ref_test(LiteXModule):
 
 		# Assign ports
 		self.param_ios.update(
-			i_clk = ClockSignal(test_clock_domain),
-			i_reset_n = self.RESET_N,
-			i_test_en = self.test_en.storage,
-			o_test_cnt = self.test_cnt.status,
-			o_test_complete = self.test_complete.status,
-			o_test_pass_fail = Open()
+			i_CLK = ClockSignal(test_clock_domain),
+			i_RESET_N = self.RESET_N,
+			i_TEST_EN = self.test_en.storage,
+			o_TEST_CNT = self.test_cnt.status,
+			o_TEST_COMPLETE = self.test_complete.status,
+			o_TEST_PASS_FAIL = Open()
 		)
 
 		self.specials += Instance("clk_no_ref_test", **self.param_ios)

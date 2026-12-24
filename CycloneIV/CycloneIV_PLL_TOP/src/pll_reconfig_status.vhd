@@ -1,10 +1,11 @@
--- ----------------------------------------------------------------------------	
--- FILE: 	pll_reconfig_status.vhd
--- DESCRIPTION:	Shows when pll reconfiguration has been completed
--- DATE:	Mar 29, 2016
--- AUTHOR(s):	Lime Microsystems
+-- ----------------------------------------------------------------------------
+-- FILE:   pll_reconfig_status.vhd
+-- DESCRIPTION:  Shows when pll reconfiguration has been completed
+-- DATE:  Mar 29, 2016
+-- AUTHOR(s):  Lime Microsystems
 -- REVISIONS:
--- ----------------------------------------------------------------------------	
+-- ----------------------------------------------------------------------------
+
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -12,126 +13,150 @@ use ieee.numeric_std.all;
 -- ----------------------------------------------------------------------------
 -- Entity declaration
 -- ----------------------------------------------------------------------------
+
 entity pll_reconfig_status is
-  port (
-        --input ports 
-        clk       			: in std_logic;
-        reset_n   			: in std_logic;
-		  reconfig_en			: in std_logic;
-		  scandone				: in std_logic;
-		  exclude_ps_status	: in std_logic;
-		  ps_en					: in std_logic;
-		  ps_status				: in std_logic;
-        --output ports 		  
-		  rcfig_complete		: out std_logic
-		  
-        );
-end pll_reconfig_status;
+   port (
+      -- input ports
+      CLK                : in    std_logic;
+      RESET_N            : in    std_logic;
+      RECONFIG_EN        : in    std_logic;
+      SCANDONE           : in    std_logic;
+      EXCLUDE_PS_STATUS  : in    std_logic;
+      PS_EN              : in    std_logic;
+      PS_STATUS          : in    std_logic;
+      -- output ports
+      RCFIG_COMPLETE     : out   std_logic
+   );
+end entity pll_reconfig_status;
 
 -- ----------------------------------------------------------------------------
 -- Architecture
 -- ----------------------------------------------------------------------------
+
 architecture arch of pll_reconfig_status is
---declare signals,  components here
-type state_type is (idle, reconfig_begin, wait_ps_begin, ps_begin, reconfig_complete);
 
-signal current_state, next_state : state_type;
+   -- declare signals,  components here
 
-signal scandone_reg0, scandone_reg1 : std_logic;
-signal scandone_fall	: std_logic;
---signal ps_en_reg0, ps_en_reg1 : std_logic;
---signal ps_en_rising	: std_logic;
+   type t_STATE is (IDLE, RECONFIG_BEGIN, WAIT_PS_BEGIN, PS_BEGIN, RECONFIG_COMPLETE);
 
+   signal current_state, next_state    : t_STATE;
 
-  
+   signal scandone_reg0, scandone_reg1 : std_logic;
+   signal scandone_fall                : std_logic;
+-- signal ps_en_reg0, ps_en_reg1 : std_logic;
+-- signal ps_en_rising  : std_logic;
+
 begin
 
-process(current_state) begin
-	if(current_state = reconfig_complete ) then
-		rcfig_complete<='1';
-	else
-		rcfig_complete<='0';
-	end if;
-end process;
+   rcfig_complete_proc : process (current_state) is
+   begin
 
--- ----------------------------------------------------------------------------
---state machine
--- ----------------------------------------------------------------------------
+      if (current_state = RECONFIG_COMPLETE) then
+         RCFIG_COMPLETE <= '1';
+      else
+         RCFIG_COMPLETE <= '0';
+      end if;
 
-fsm_f : process(clk, reset_n)begin
-	if(reset_n = '0')then
-		current_state <= idle;
-	elsif(clk'event and clk = '1')then 
-		current_state <= next_state;
-	end if;	
-end process;
+   end process rcfig_complete_proc;
 
--- ----------------------------------------------------------------------------
---state machine combo
--- ----------------------------------------------------------------------------
-fsm : process(current_state, reconfig_en, scandone_fall, ps_status, exclude_ps_status) begin
-	next_state <= current_state;
-	case current_state is
-	  
-		when idle => --idle state, wait for reconfiguration enable
-			if reconfig_en='1' then
-				next_state<=reconfig_begin;
-			else 
-				next_state<=idle;
-			end if;
-		when reconfig_begin=> --wait for reconfiguration complete
-			if scandone_fall='1' then 
-				if exclude_ps_status='0' then 
-					next_state<=wait_ps_begin;
-				else 
-					next_state<=reconfig_complete;
-				end if;
-			else 
-				next_state<=reconfig_begin;
-			end if;
-		when wait_ps_begin => --wait for phase shift enable
-			if ps_status='1' then 
-				next_state<=ps_begin;
-			else
-				next_state<=wait_ps_begin;
-			end if;
-		when ps_begin => 		--wait for phase shift complete
-			if ps_status='0' then 
-				next_state<=reconfig_complete;
-			else 
-				next_state<=ps_begin;
-			end if;
-		when reconfig_complete => --reconfig complete, wait for another reconfiguration
-			if reconfig_en='0' then 
-				next_state<=idle;
-			else 
-				next_state<=reconfig_complete;
-			end if;
-		when others => 
-			next_state<=idle;
-	end case;
-end process;
+   -- ----------------------------------------------------------------------------
+   -- state machine
+   -- ----------------------------------------------------------------------------
 
-process(reset_n, clk)
-    begin
-      if reset_n='0' then
-        scandone_reg0<='0';
-		  scandone_reg1<='0';
-		  --ps_en_reg0<='0';
-		  --ps_en_reg1<='0';
- 	    elsif (clk'event and clk = '1') then
- 	     scandone_reg0<=scandone;
-		  scandone_reg1<=scandone_reg0;
-		  --ps_en_reg0<=ps_en;
-		  --ps_en_reg1<=ps_en_reg0;
- 	    end if;
-    end process;
-	 
-	 
-scandone_fall 	<= '1' when scandone_reg0='0' and scandone_reg1='1' else '0';
---ps_en_rising	<= '1' when ps_en_reg0='1' and ps_en_reg1='0' else '0';
-  
-end arch;
+   fsm_f : process (CLK, RESET_N) is
+   begin
+
+      if (RESET_N = '0') then
+         current_state <= IDLE;
+      elsif (CLK'event and CLK = '1') then
+         current_state <= next_state;
+      end if;
+
+   end process fsm_f;
+
+   -- ----------------------------------------------------------------------------
+   -- state machine combo
+   -- ----------------------------------------------------------------------------
+   fsm : process (current_state, RECONFIG_EN, scandone_fall, PS_STATUS, EXCLUDE_PS_STATUS) is
+   begin
+
+      next_state <= current_state;
+
+      case current_state is
+
+         when IDLE =>              -- idle state, wait for reconfiguration enable
+
+            if RECONFIG_EN = '1' then
+               next_state <= RECONFIG_BEGIN;
+            else
+               next_state <= IDLE;
+            end if;
+
+         when RECONFIG_BEGIN =>    -- wait for reconfiguration complete
+
+            if scandone_fall = '1' then
+               if EXCLUDE_PS_STATUS = '0' then
+                  next_state <= WAIT_PS_BEGIN;
+               else
+                  next_state <= RECONFIG_COMPLETE;
+               end if;
+            else
+               next_state <= RECONFIG_BEGIN;
+            end if;
+
+         when WAIT_PS_BEGIN =>     -- wait for phase shift enable
+
+            if PS_STATUS = '1' then
+               next_state <= PS_BEGIN;
+            else
+               next_state <= WAIT_PS_BEGIN;
+            end if;
+
+         when PS_BEGIN =>          -- wait for phase shift complete
+
+            if PS_STATUS = '0' then
+               next_state <= RECONFIG_COMPLETE;
+            else
+               next_state <= PS_BEGIN;
+            end if;
+
+         when RECONFIG_COMPLETE => -- reconfig complete, wait for another reconfiguration
+
+            if RECONFIG_EN = '0' then
+               next_state <= IDLE;
+            else
+               next_state <= RECONFIG_COMPLETE;
+            end if;
+
+         when others =>
+            next_state <= IDLE;
+
+      end case;
+
+   end process fsm;
+
+   scandone_reg0_proc : process (RESET_N, CLK) is
+   begin
+
+      if RESET_N = '0' then
+         scandone_reg0 <= '0';
+         scandone_reg1 <= '0';
+      -- ps_en_reg0<='0';
+      -- ps_en_reg1<='0';
+      elsif (CLK'event and CLK = '1') then
+         scandone_reg0 <= SCANDONE;
+         scandone_reg1 <= scandone_reg0;
+      -- ps_en_reg0<=ps_en;
+      -- ps_en_reg1<=ps_en_reg0;
+      end if;
+
+   end process scandone_reg0_proc;
+
+   scandone_fall <= '1' when scandone_reg0 = '0' and scandone_reg1 = '1' else
+                    '0';
+-- ps_en_rising  <= '1' when ps_en_reg0='1' and ps_en_reg1='0' else '0';
+
+end architecture arch;
 
 
 

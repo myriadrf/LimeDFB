@@ -183,16 +183,16 @@ class Resampler(LiteXModule):
                     filter_sleep = Signal()
                     filter_oen   = Signal()
                     filter_inst = Instance("hb2d",
-                                      i_xi1=self.filter_sinks_I[i].data,
-                                      i_xq1=self.filter_sinks_Q[i].data,
-                                      i_n=Constant((2 ** i) - 1, 8),
-                                      i_sleep=filter_sleep,
-                                      i_clk=ClockSignal(clock_domain),
-                                      i_reset=self.reset_internal,
-                                      o_yen=filter_yen,
-                                      o_oen=filter_oen,
-                                      o_yi1=self.filter_sources_I[i].data,
-                                      o_yq1=self.filter_sources_Q[i].data,
+                                      i_XI1=self.filter_sinks_I[i].data,
+                                      i_XQ1=self.filter_sinks_Q[i].data,
+                                      i_N=Constant((2 ** i) - 1, 8),
+                                      i_SLEEP=filter_sleep,
+                                      i_CLK=ClockSignal(clock_domain),
+                                      i_RESET=self.reset_internal,
+                                      o_YEN=filter_yen,
+                                      o_OEN=filter_oen,
+                                      o_YI1=self.filter_sources_I[i].data,
+                                      o_YQ1=self.filter_sources_Q[i].data,
                                       )
                     self.comb += [
                         ## I endpoint used as main for control signal
@@ -256,19 +256,19 @@ class Resampler(LiteXModule):
                     ]
 
                     filter_inst = Instance("hb1",
-                                      i_xi1=self.filter_sinks_I[i].data,
-                                      i_xq1=self.filter_sinks_Q[i].data,
-                                      # i_n=self.up_n_valuesLUT[stages-out_mux_sync],
-                                      i_n=self.up_n_values[i],
-                                      i_sleep=filter_sleep,
-                                      i_delay=Constant(0),
-                                      i_clk=ClockSignal(clock_domain),
-                                      i_reset=self.reset_internal,
-                                      i_bypass=Constant(0),
-                                      o_xen=filter_xen,
-                                      o_oen=filter_oen,
-                                      o_yi1=self.filter_sources_I[i].data,
-                                      o_yq1=self.filter_sources_Q[i].data
+                                      i_XI1=self.filter_sinks_I[i].data,
+                                      i_XQ1=self.filter_sinks_Q[i].data,
+                                      # i_N=self.up_n_valuesLUT[stages-out_mux_sync],
+                                      i_N=self.up_n_values[i],
+                                      i_SLEEP=filter_sleep,
+                                      i_DELAY=Constant(0),
+                                      i_CLK=ClockSignal(clock_domain),
+                                      i_RESET=self.reset_internal,
+                                      i_BYPASS=Constant(0),
+                                      o_XEN=filter_xen,
+                                      o_OEN=filter_oen,
+                                      o_YI1=self.filter_sources_I[i].data,
+                                      o_YQ1=self.filter_sources_Q[i].data
                                       )
                     self.comb += [
                         ## I endpoint used as main for control signal

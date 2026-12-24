@@ -10,6 +10,7 @@
 -- NOTES:
 -- AXI4-Lite interface uses byte addresing
 -- ----------------------------------------------------------------------------
+
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -17,8 +18,9 @@ use ieee.numeric_std.all;
 -- ----------------------------------------------------------------------------
 -- Entity declaration
 -- ----------------------------------------------------------------------------
+
 entity m_to_axi_lite is
-   generic(
+   generic (
       g_DATA_WIDTH            : integer := 512; -- Has to be multiple of g_AXI_LITE_DATA_WIDTH
       g_AXI_LITE_DATA_WIDTH   : integer := 32;  -- 32 or 64
       g_AXI_LITE_ADDR_WIDTH   : integer := 32;
@@ -27,294 +29,308 @@ entity m_to_axi_lite is
       g_AXI_LITE_RESP_WIDTH   : integer := 2
    );
    port (
-      clk      : in std_logic;
-      reset_n  : in std_logic;
-      
-      --General data interface
-      reader_data_valid    : out std_logic;
-      reader_data          : out std_logic_vector(g_DATA_WIDTH-1 downto 0);
-      writer_data_valid    : in  std_logic;
-      writer_data          : in  std_logic_vector(g_DATA_WIDTH-1 downto 0);
+      CLK                  : in    std_logic;
+      RESET_N              : in    std_logic;
+
+      -- General data interface
+      READER_DATA_VALID    : out   std_logic;
+      READER_DATA          : out   std_logic_vector(g_DATA_WIDTH - 1 downto 0);
+      WRITER_DATA_VALID    : in    std_logic;
+      WRITER_DATA          : in    std_logic_vector(g_DATA_WIDTH - 1 downto 0);
       -- AXI4 lite master interface
-      m_axi_lite_awaddr    : out std_logic_vector(g_AXI_LITE_ADDR_WIDTH-1 downto 0);
-      m_axi_lite_awprot    : out std_logic_vector(g_AXI_LITE_PROT_WIDTH-1 downto 0);
-      m_axi_lite_awvalid   : out std_logic;
-      m_axi_lite_awready   : in  std_logic;
-      m_axi_lite_wdata     : out std_logic_vector(g_AXI_LITE_DATA_WIDTH-1 downto 0);
-      m_axi_lite_wstrb     : out std_logic_vector(g_AXI_LITE_STB_WIDTH-1 downto 0);
-      m_axi_lite_wvalid    : out std_logic;
-      m_axi_lite_wready    : in  std_logic;
-      m_axi_lite_bresp     : in  std_logic_vector(g_AXI_LITE_RESP_WIDTH-1 downto 0);
-      m_axi_lite_bvalid    : in  std_logic;
-      m_axi_lite_bready    : out std_logic;
-      m_axi_lite_araddr    : out std_logic_vector(g_AXI_LITE_ADDR_WIDTH-1 downto 0);
-      m_axi_lite_arprot    : out std_logic_vector(g_AXI_LITE_PROT_WIDTH-1 downto 0);
-      m_axi_lite_arvalid   : out std_logic;
-      m_axi_lite_arready   : in  std_logic;
-      m_axi_lite_rdata     : in  std_logic_vector(g_AXI_LITE_DATA_WIDTH-1 downto 0);
-      m_axi_lite_rresp     : in  std_logic_vector(g_AXI_LITE_RESP_WIDTH-1 downto 0);
-      m_axi_lite_rvalid    : in  std_logic;
-      m_axi_lite_rready    : out std_logic
+      M_AXI_LITE_AWADDR    : out   std_logic_vector(g_AXI_LITE_ADDR_WIDTH - 1 downto 0);
+      M_AXI_LITE_AWPROT    : out   std_logic_vector(g_AXI_LITE_PROT_WIDTH - 1 downto 0);
+      M_AXI_LITE_AWVALID   : out   std_logic;
+      M_AXI_LITE_AWREADY   : in    std_logic;
+      M_AXI_LITE_WDATA     : out   std_logic_vector(g_AXI_LITE_DATA_WIDTH - 1 downto 0);
+      M_AXI_LITE_WSTRB     : out   std_logic_vector(g_AXI_LITE_STB_WIDTH - 1 downto 0);
+      M_AXI_LITE_WVALID    : out   std_logic;
+      M_AXI_LITE_WREADY    : in    std_logic;
+      M_AXI_LITE_BRESP     : in    std_logic_vector(g_AXI_LITE_RESP_WIDTH - 1 downto 0);
+      M_AXI_LITE_BVALID    : in    std_logic;
+      M_AXI_LITE_BREADY    : out   std_logic;
+      M_AXI_LITE_ARADDR    : out   std_logic_vector(g_AXI_LITE_ADDR_WIDTH - 1 downto 0);
+      M_AXI_LITE_ARPROT    : out   std_logic_vector(g_AXI_LITE_PROT_WIDTH - 1 downto 0);
+      M_AXI_LITE_ARVALID   : out   std_logic;
+      M_AXI_LITE_ARREADY   : in    std_logic;
+      M_AXI_LITE_RDATA     : in    std_logic_vector(g_AXI_LITE_DATA_WIDTH - 1 downto 0);
+      M_AXI_LITE_RRESP     : in    std_logic_vector(g_AXI_LITE_RESP_WIDTH - 1 downto 0);
+      M_AXI_LITE_RVALID    : in    std_logic;
+      M_AXI_LITE_RREADY    : out   std_logic
    );
-end m_to_axi_lite;
+end entity m_to_axi_lite;
 
 -- ----------------------------------------------------------------------------
 -- Architecture
 -- ----------------------------------------------------------------------------
+
 architecture arch of m_to_axi_lite is
---declare signals,  components here
 
-constant c_AXI_TRANSACTIONS : integer := g_DATA_WIDTH/g_AXI_LITE_DATA_WIDTH;
-constant c_BYTES_IN_AXI_DATA: integer := g_AXI_LITE_DATA_WIDTH/8;
+   -- declare signals,  components here
 
-signal writer_data_valid_reg : std_logic; 
+   constant c_AXI_TRANSACTIONS      : integer := g_DATA_WIDTH / g_AXI_LITE_DATA_WIDTH;
+   constant c_BYTES_IN_AXI_DATA     : integer := g_AXI_LITE_DATA_WIDTH / 8;
 
-signal axi_write_cnt : unsigned(7 downto 0);
-signal axi_read_cnt  : unsigned(7 downto 0);
+   signal writer_data_valid_reg     : std_logic;
 
-type state_type is (idle, axi_write_addr, axi_write, axi_write_resp, axi_read_addr, axi_read, axi_read_resp, axi_read_done);
-signal current_state, next_state : state_type;
+   signal axi_write_cnt             : unsigned(7 downto 0);
+   signal axi_read_cnt              : unsigned(7 downto 0);
 
-signal writer_data_reg  : std_logic_vector(g_DATA_WIDTH-1 downto 0);
-signal reader_data_reg  : std_logic_vector(g_DATA_WIDTH-1 downto 0);
-signal zeros            : std_logic_vector(g_AXI_LITE_DATA_WIDTH-1 downto 0) := (others=>'0');
+   type t_STATE is (IDLE, AXI_WRITE_ADDR, AXI_WRITE, AXI_WRITE_RESP, AXI_READ_ADDR, AXI_READ, AXI_READ_RESP, AXI_READ_DONE);
 
+   signal current_state, next_state : t_STATE;
 
-signal m_axi_lite_awaddr_reg : unsigned(g_AXI_LITE_ADDR_WIDTH-1 downto 0);
-signal m_axi_lite_araddr_reg : unsigned(g_AXI_LITE_ADDR_WIDTH-1 downto 0);
+   signal writer_data_reg           : std_logic_vector(g_DATA_WIDTH - 1 downto 0);
+   signal reader_data_reg           : std_logic_vector(g_DATA_WIDTH - 1 downto 0);
+   signal zeros                     : std_logic_vector(g_AXI_LITE_DATA_WIDTH - 1 downto 0) := (others => '0');
 
-  
+   signal m_axi_lite_awaddr_reg     : unsigned(g_AXI_LITE_ADDR_WIDTH - 1 downto 0);
+   signal m_axi_lite_araddr_reg     : unsigned(g_AXI_LITE_ADDR_WIDTH - 1 downto 0);
+
 begin
 
+   writer_data_valid_reg_proc : process (RESET_N, CLK) is
+   begin
 
-   process(reset_n, clk)
-   begin
-      if reset_n='0' then
-         writer_data_valid_reg <= '0';  
-      elsif (clk'event and clk = '1') then
-         writer_data_valid_reg <= writer_data_valid;
+      if RESET_N = '0' then
+         writer_data_valid_reg <= '0';
+      elsif (CLK'event and CLK = '1') then
+         writer_data_valid_reg <= WRITER_DATA_VALID;
       end if;
-   end process;
-   
--- ----------------------------------------------------------------------------
--- state machine
--- ----------------------------------------------------------------------------
-   fsm_f : process(clk, reset_n)
+
+   end process writer_data_valid_reg_proc;
+
+   -- ----------------------------------------------------------------------------
+   -- state machine
+   -- ----------------------------------------------------------------------------
+   fsm_f : process (CLK, RESET_N) is
    begin
-      if(reset_n = '0')then
-         current_state <= idle;
-      elsif(clk'event and clk = '1')then
+
+      if (RESET_N = '0') then
+         current_state <= IDLE;
+      elsif (CLK'event and CLK = '1') then
          current_state <= next_state;
       end if;
-   end process;
-   
--- ----------------------------------------------------------------------------
--- state machine combo
--- ----------------------------------------------------------------------------
-fsm : process(all) begin
-   next_state <= current_state;
-   case current_state is
-      -- Wait for risign edge of writer data valid signal
-      when idle => 
-         if writer_data_valid = '1' AND writer_data_valid_reg = '0' then 
-            next_state <= axi_write_addr;
-         else 
-            next_state <= idle;
-         end if;
-      
-      -- Set address
-      when axi_write_addr => 
-         if m_axi_lite_awready = '1' then 
-            next_state <= axi_write;
-         else 
-            next_state <= axi_write_addr;
-         end if;
-         
-      -- Write value
-      when axi_write => 
-         if m_axi_lite_wready = '1' then
-            next_state <= axi_write_resp;
-         else 
-            next_state <= axi_write;
-         end if;
-         
-      -- Handshake done, wait for write response
-      when axi_write_resp => 
-         if m_axi_lite_bvalid = '1' then 
-            -- Repeat write proccess untill we write all 
-            if axi_write_cnt < c_AXI_TRANSACTIONS then 
-               next_state <= axi_write_addr;
-            else 
-               next_state <= axi_read_addr;
-            end if;
-         else 
-            next_state <= axi_write_resp;
-         end if;
-         
-      when axi_read_addr => 
-         if m_axi_lite_arready = '1' then 
-            next_state <= axi_read;
-         else 
-            next_state <= axi_read_addr;
-         end if;
-         
-      -- Read word
-      when axi_read => 
-         if m_axi_lite_rvalid = '1' then
-            if axi_read_cnt < c_AXI_TRANSACTIONS-1 then 
-               next_state <= axi_read_addr;
-            else 
-               next_state <= axi_read_done;
-            end if;
-         else 
-            next_state <= axi_read;
-         end if;
-         
-      when axi_read_done => 
-         next_state <= idle;
-         
-      when others => 
-   end case;
-end process;
 
+   end process fsm_f;
 
--- ----------------------------------------------------------------------------
--- Write logic
--- ----------------------------------------------------------------------------
-   process (current_state)
-   begin 
-      if current_state = axi_write_addr then 
-         m_axi_lite_awvalid <= '1';
-      else 
-         m_axi_lite_awvalid <= '0';
-      end if;
-      
-      if current_state = axi_write then 
-         m_axi_lite_wvalid <= '1';
-      else 
-         m_axi_lite_wvalid <= '0';
-      end if;
-      
-      if current_state = axi_write_resp OR current_state = axi_read_resp then 
-         m_axi_lite_bready <= '1'; 
-      else 
-         m_axi_lite_bready <= '0';
-      end if; 
-   end process;
-
-   process(clk, reset_n)
+   -- ----------------------------------------------------------------------------
+   -- state machine combo
+   -- ----------------------------------------------------------------------------
+   fsm : process (all) is
    begin
-      if(reset_n = '0')then
-         axi_write_cnt           <= (others=>'0');
-         m_axi_lite_awaddr_reg   <= (others=>'0');
-      elsif(clk'event and clk = '1')then
-         if m_axi_lite_wready='1' AND current_state = axi_write then 
-            axi_write_cnt           <= axi_write_cnt + 1;
-            m_axi_lite_awaddr_reg   <= m_axi_lite_awaddr_reg + c_BYTES_IN_AXI_DATA;
-         elsif current_state = idle then 
-            axi_write_cnt           <= (others=>'0');
-            m_axi_lite_awaddr_reg   <= (others=>'0');
-         else 
-            axi_write_cnt           <= axi_write_cnt;
-            m_axi_lite_awaddr_reg   <= m_axi_lite_awaddr_reg;
+
+      next_state <= current_state;
+
+      case current_state is
+
+         -- Wait for risign edge of writer data valid signal
+         when IDLE =>
+
+            if WRITER_DATA_VALID = '1' and writer_data_valid_reg = '0' then
+               next_state <= AXI_WRITE_ADDR;
+            else
+               next_state <= IDLE;
+            end if;
+
+         -- Set address
+         when AXI_WRITE_ADDR =>
+
+            if M_AXI_LITE_AWREADY = '1' then
+               next_state <= AXI_WRITE;
+            else
+               next_state <= AXI_WRITE_ADDR;
+            end if;
+
+         -- Write value
+         when AXI_WRITE =>
+
+            if M_AXI_LITE_WREADY = '1' then
+               next_state <= AXI_WRITE_RESP;
+            else
+               next_state <= AXI_WRITE;
+            end if;
+
+         -- Handshake done, wait for write response
+         when AXI_WRITE_RESP =>
+
+            if M_AXI_LITE_BVALID = '1' then
+               -- Repeat write proccess untill we write all
+               if axi_write_cnt < c_AXI_TRANSACTIONS then
+                  next_state <= AXI_WRITE_ADDR;
+               else
+                  next_state <= AXI_READ_ADDR;
+               end if;
+            else
+               next_state <= AXI_WRITE_RESP;
+            end if;
+
+         when AXI_READ_ADDR =>
+
+            if M_AXI_LITE_ARREADY = '1' then
+               next_state <= AXI_READ;
+            else
+               next_state <= AXI_READ_ADDR;
+            end if;
+
+         -- Read word
+         when AXI_READ =>
+
+            if M_AXI_LITE_RVALID = '1' then
+               if axi_read_cnt < c_AXI_TRANSACTIONS - 1 then
+                  next_state <= AXI_READ_ADDR;
+               else
+                  next_state <= AXI_READ_DONE;
+               end if;
+            else
+               next_state <= AXI_READ;
+            end if;
+
+         when AXI_READ_DONE =>
+            next_state <= IDLE;
+
+         when others =>
+
+      end case;
+
+   end process fsm;
+
+   -- ----------------------------------------------------------------------------
+   -- Write logic
+   -- ----------------------------------------------------------------------------
+   m_axi_lite_awvalid_proc : process (current_state) is
+   begin
+
+      if current_state = AXI_WRITE_ADDR then
+         M_AXI_LITE_AWVALID <= '1';
+      else
+         M_AXI_LITE_AWVALID <= '0';
+      end if;
+
+      if current_state = AXI_WRITE then
+         M_AXI_LITE_WVALID <= '1';
+      else
+         M_AXI_LITE_WVALID <= '0';
+      end if;
+
+      if current_state = AXI_WRITE_RESP or current_state = AXI_READ_RESP then
+         M_AXI_LITE_BREADY <= '1';
+      else
+         M_AXI_LITE_BREADY <= '0';
+      end if;
+
+   end process m_axi_lite_awvalid_proc;
+
+   axi_write_cnt_proc : process (CLK, RESET_N) is
+   begin
+
+      if (RESET_N = '0') then
+         axi_write_cnt         <= (others => '0');
+         m_axi_lite_awaddr_reg <= (others => '0');
+      elsif (CLK'event and CLK = '1') then
+         if M_AXI_LITE_WREADY = '1' and current_state = AXI_WRITE then
+            axi_write_cnt         <= axi_write_cnt + 1;
+            m_axi_lite_awaddr_reg <= m_axi_lite_awaddr_reg + c_BYTES_IN_AXI_DATA;
+         elsif current_state = IDLE then
+            axi_write_cnt         <= (others => '0');
+            m_axi_lite_awaddr_reg <= (others => '0');
+         else
+            axi_write_cnt         <= axi_write_cnt;
+            m_axi_lite_awaddr_reg <= m_axi_lite_awaddr_reg;
          end if;
       end if;
-   end process;
-   
-   process(clk, reset_n)
+
+   end process axi_write_cnt_proc;
+
+   writer_data_reg_proc : process (CLK, RESET_N) is
    begin
-      if(reset_n = '0')then
-         writer_data_reg <= (others=>'0');
-      elsif(clk'event and clk = '1')then
-         
-         if writer_data_valid = '1' AND writer_data_valid_reg = '0' then
-            writer_data_reg <= writer_data;
-         elsif m_axi_lite_wready='1' AND current_state = axi_write then 
-            writer_data_reg <= writer_data_reg(g_DATA_WIDTH-g_AXI_LITE_DATA_WIDTH-1 downto 0) & zeros;
-         else 
+
+      if (RESET_N = '0') then
+         writer_data_reg <= (others => '0');
+      elsif (CLK'event and CLK = '1') then
+         if WRITER_DATA_VALID = '1' and writer_data_valid_reg = '0' then
+            writer_data_reg <= WRITER_DATA;
+         elsif M_AXI_LITE_WREADY = '1' and current_state = AXI_WRITE then
+            writer_data_reg <= writer_data_reg(g_DATA_WIDTH - g_AXI_LITE_DATA_WIDTH - 1 downto 0) & zeros;
+         else
             writer_data_reg <= writer_data_reg;
          end if;
       end if;
-   end process;
-   
--- ----------------------------------------------------------------------------
--- Read logic
--- ----------------------------------------------------------------------------   
-   process (current_state)
-   begin 
-      if current_state = axi_read_addr then 
-         m_axi_lite_arvalid <= '1';
-      else 
-         m_axi_lite_arvalid <= '0';
-      end if;
-      
-      if current_state = axi_read then 
-         m_axi_lite_rready <= '1';
-      else
-         m_axi_lite_rready <= '0';
-      end if;
-      
-      if current_state = axi_read_done then 
-         reader_data_valid <= '1'; 
-      else 
-         reader_data_valid <= '0'; 
-      end if;
-   end process;
-   
-   
-   process(clk, reset_n)
+
+   end process writer_data_reg_proc;
+
+   -- ----------------------------------------------------------------------------
+   -- Read logic
+   -- ----------------------------------------------------------------------------
+   m_axi_lite_arvalid_proc : process (current_state) is
    begin
-      if(reset_n = '0')then
-         axi_read_cnt            <= (others=>'0');
-         m_axi_lite_araddr_reg   <= (others=>'0');
-      elsif(clk'event and clk = '1')then
-         if m_axi_lite_rvalid='1' AND current_state = axi_read then 
-            axi_read_cnt            <= axi_read_cnt + 1;
-            m_axi_lite_araddr_reg   <= m_axi_lite_araddr_reg + c_BYTES_IN_AXI_DATA;
-         elsif current_state = idle then 
-            axi_read_cnt            <= (others=>'0');
-            m_axi_lite_araddr_reg   <= (others=>'0');
-         else 
-            axi_read_cnt            <= axi_read_cnt;
-            m_axi_lite_araddr_reg   <= m_axi_lite_araddr_reg;
+
+      if current_state = AXI_READ_ADDR then
+         M_AXI_LITE_ARVALID <= '1';
+      else
+         M_AXI_LITE_ARVALID <= '0';
+      end if;
+
+      if current_state = AXI_READ then
+         M_AXI_LITE_RREADY <= '1';
+      else
+         M_AXI_LITE_RREADY <= '0';
+      end if;
+
+      if current_state = AXI_READ_DONE then
+         READER_DATA_VALID <= '1';
+      else
+         READER_DATA_VALID <= '0';
+      end if;
+
+   end process m_axi_lite_arvalid_proc;
+
+   axi_read_cnt_proc : process (CLK, RESET_N) is
+   begin
+
+      if (RESET_N = '0') then
+         axi_read_cnt          <= (others => '0');
+         m_axi_lite_araddr_reg <= (others => '0');
+      elsif (CLK'event and CLK = '1') then
+         if M_AXI_LITE_RVALID = '1' and current_state = AXI_READ then
+            axi_read_cnt          <= axi_read_cnt + 1;
+            m_axi_lite_araddr_reg <= m_axi_lite_araddr_reg + c_BYTES_IN_AXI_DATA;
+         elsif current_state = IDLE then
+            axi_read_cnt          <= (others => '0');
+            m_axi_lite_araddr_reg <= (others => '0');
+         else
+            axi_read_cnt          <= axi_read_cnt;
+            m_axi_lite_araddr_reg <= m_axi_lite_araddr_reg;
          end if;
       end if;
-   end process;
-   
-   
-   process(clk, reset_n)
+
+   end process axi_read_cnt_proc;
+
+   reader_data_reg_proc : process (CLK, RESET_N) is
    begin
-      if(reset_n = '0')then
-         reader_data_reg <= (others=>'0');
-      elsif(clk'event and clk = '1')then
-         if m_axi_lite_rvalid='1' AND current_state = axi_read then 
-            reader_data_reg <= reader_data_reg(g_DATA_WIDTH-g_AXI_LITE_DATA_WIDTH-1 downto 0) & m_axi_lite_rdata;
-         else 
+
+      if (RESET_N = '0') then
+         reader_data_reg <= (others => '0');
+      elsif (CLK'event and CLK = '1') then
+         if M_AXI_LITE_RVALID = '1' and current_state = AXI_READ then
+            reader_data_reg <= reader_data_reg(g_DATA_WIDTH - g_AXI_LITE_DATA_WIDTH - 1 downto 0) & M_AXI_LITE_RDATA;
+         else
             reader_data_reg <= reader_data_reg;
          end if;
       end if;
-   end process;
-   
-   m_axi_lite_wdata  <= writer_data_reg(g_DATA_WIDTH-1 downto g_DATA_WIDTH-g_AXI_LITE_DATA_WIDTH);
-   m_axi_lite_awaddr <= std_logic_vector(m_axi_lite_awaddr_reg);
-   
-   m_axi_lite_araddr <= std_logic_vector(m_axi_lite_araddr_reg);
-   
-   reader_data <= reader_data_reg;
-   
-   m_axi_lite_wstrb  <= (others=>'1');
-   m_axi_lite_awprot <= (others=>'0');
-   
-   
-   
-   
 
+   end process reader_data_reg_proc;
 
-   
-   
-   
-   
-  
-end arch;   
+   M_AXI_LITE_WDATA  <= writer_data_reg(g_DATA_WIDTH - 1 downto g_DATA_WIDTH - g_AXI_LITE_DATA_WIDTH);
+   M_AXI_LITE_AWADDR <= std_logic_vector(m_axi_lite_awaddr_reg);
+
+   M_AXI_LITE_ARADDR <= std_logic_vector(m_axi_lite_araddr_reg);
+
+   READER_DATA <= reader_data_reg;
+
+   M_AXI_LITE_WSTRB  <= (others => '1');
+   M_AXI_LITE_AWPROT <= (others => '0');
+
+end architecture arch;
 
 

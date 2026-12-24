@@ -7,7 +7,7 @@
 -- ----------------------------------------------------------------------------
 
 -- ----------------------------------------------------------------------------
---NOTES:
+-- NOTES:
 -- ----------------------------------------------------------------------------
 
 library ieee;
@@ -17,31 +17,37 @@ use ieee.numeric_std.all;
 -- ----------------------------------------------------------------------------
 -- Entity
 -- ----------------------------------------------------------------------------
+
 entity alive is
-   port(
-      clk      : in  std_logic;
-      reset_n  : in  std_logic;
-      beat     : out std_logic
+   port (
+      CLK      : in    std_logic;
+      RESET_N  : in    std_logic;
+      BEAT     : out   std_logic
    );
-end alive;
+end entity alive;
 
 -- ----------------------------------------------------------------------------
 -- Architecture
 -- ----------------------------------------------------------------------------
+
 architecture alive_arch of alive is
-   signal cnt: unsigned (24 downto 0);
+
+   signal cnt : unsigned (24 downto 0);
+
 begin
 
-   cntp: process (clk, reset_n)
+   cntp : process (CLK, RESET_N) is
    begin
-      if reset_n = '0' then
+
+      if RESET_N = '0' then
          cnt <= (others => '0');
-      elsif (clk'event and clk = '1') then
+      elsif (CLK'event and CLK = '1') then
          cnt <= cnt + 1;
       end if;
-   end process cntp;
-   
-   beat <= cnt(24);
 
-end alive_arch;
+   end process cntp;
+
+   BEAT <= cnt(24);
+
+end architecture alive_arch;
 

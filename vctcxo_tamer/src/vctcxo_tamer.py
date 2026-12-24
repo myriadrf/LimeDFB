@@ -50,20 +50,20 @@ class VCTCXOTamer(LiteXModule):
         # ---------
         self.specials += Instance("vctcxo_tamer",
             # Clk/PPS Inputs.
-            i_vctcxo_clock       = ClockSignal("rf"),
-            i_tune_ref           = pps,
+            i_VCTCXO_CLOCK       = ClockSignal("rf"),
+            i_TUNE_REF           = pps,
 
             # Wishbone Interface.
-            i_wb_clk_i           = ClockSignal("sys"),
-            i_wb_rst_i           = ResetSignal("sys"),
-            i_wb_adr_i           = self.bus.adr,
-            i_wb_dat_i           = self.bus.dat_w,
-            o_wb_dat_o           = self.bus.dat_r,
-            i_wb_we_i            = self.bus.we,
-            i_wb_stb_i           = self.bus.stb,
-            o_wb_ack_o           = self.bus.ack,
-            i_wb_cyc_i           = self.bus.cyc,
-            o_wb_int_o           = self.irq,
+            i_WB_CLK_I           = ClockSignal("sys"),
+            i_WB_RST_I           = ResetSignal("sys"),
+            i_WB_ADR_I           = self.bus.adr,
+            i_WB_DAT_I           = self.bus.dat_w,
+            o_WB_DAT_O           = self.bus.dat_r,
+            i_WB_WE_I            = self.bus.we,
+            i_WB_STB_I           = self.bus.stb,
+            o_WB_ACK_O           = self.bus.ack,
+            i_WB_CYC_I           = self.bus.cyc,
+            o_WB_INT_O           = self.irq,
 
             # Configuration Inputs.
             i_PPS_1S_TARGET      = self.config_1s_target,
@@ -74,12 +74,12 @@ class VCTCXOTamer(LiteXModule):
             i_PPS_100S_ERROR_TOL = self.config_100s_tol,
 
             # Status Output.
-            o_pps_1s_error       = self.status_1s_error,
-            o_pps_10s_error      = self.status_10s_error,
-            o_pps_100s_error     = self.status_100s_error,
-            o_accuracy           = self.status_accuracy,
-            o_state              = self.status_state,
-            o_dac_tuned_val      = self.status_dac_tuned_val
+            o_PPS_1S_ERROR       = self.status_1s_error,
+            o_PPS_10S_ERROR      = self.status_10s_error,
+            o_PPS_100S_ERROR     = self.status_100s_error,
+            o_ACCURACY           = self.status_accuracy,
+            o_STATE              = self.status_state,
+            o_DAC_TUNED_VAL      = self.status_dac_tuned_val
         )
 
     def add_sources(self):

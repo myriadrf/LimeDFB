@@ -12,16 +12,16 @@
 -- ----------------------------------------------------------------------------
 
 library ieee;
-   use ieee.std_logic_1164.all;
-   use ieee.numeric_std.all;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
 
 -- ----------------------------------------------------------------------------
 -- Entity declaration
 -- ----------------------------------------------------------------------------
 
-entity LMS7002_TX is
+entity lms7002_tx is
    generic (
-      G_IQ_WIDTH           : integer   := 12
+      g_IQ_WIDTH           : integer   := 12
    );
    port (
       CLK               : in    std_logic;
@@ -34,8 +34,8 @@ entity LMS7002_TX is
       CH_EN             : in    std_logic_vector(1 downto 0);          -- "01" - Ch. A, "10" - Ch. B, "11" - Ch. A and Ch. B.
       FIDM              : in    std_logic;                             -- Frame start at fsync = 0, when 0. Frame start at fsync = 1, when 1.
       -- Tx interface data
-      DIQ_H             : out   std_logic_vector(G_IQ_WIDTH downto 0); --! fsync + DIQ
-      DIQ_L             : out   std_logic_vector(G_IQ_WIDTH downto 0); --! fsync + DIQ
+      DIQ_H             : out   std_logic_vector(g_IQ_WIDTH downto 0); --! fsync + DIQ
+      DIQ_L             : out   std_logic_vector(g_IQ_WIDTH downto 0); --! fsync + DIQ
       --! @virtualbus s_axis_tx @dir in Transmit AXIS bus
       S_AXIS_ARESET_N   : in    std_logic;                             --! AXIS reset
       S_AXIS_ACLK       : in    std_logic;                             --! AXIS clock
@@ -44,28 +44,28 @@ entity LMS7002_TX is
       S_AXIS_TREADY     : out   std_logic;                             --! AXIS ready
       S_AXIS_TLAST      : in    std_logic                              --! AXIS last packet boundary @end
    );
-end entity LMS7002_TX;
+end entity lms7002_tx;
 
 -- ----------------------------------------------------------------------------
 -- Architecture
 -- ----------------------------------------------------------------------------
 
-architecture ARCH of LMS7002_TX is
+architecture arch of lms7002_tx is
 
    -- declare signals,  components here
 
    signal s_axis_tready_reg   : std_logic;
    signal frame_phase         : std_logic;
 
-   type T_DIQ_SHIFT_REG_TYPE is array (0 to 1) of std_logic_vector(15 downto 0);
+   type t_DIQ_SHIFT_REG_TYPE is array (0 to 1) of std_logic_vector(15 downto 0);
 
-   signal diq_l_reg           : T_DIQ_SHIFT_REG_TYPE;
-   signal diq_h_reg           : T_DIQ_SHIFT_REG_TYPE;
+   signal diq_l_reg           : t_DIQ_SHIFT_REG_TYPE;
+   signal diq_h_reg           : t_DIQ_SHIFT_REG_TYPE;
 
    alias a_axis_fifo_ai       is s_axis_tdata(63 downto 48);
    alias a_axis_fifo_aq       is s_axis_tdata(47 downto 32);
    alias a_axis_fifo_bi       is s_axis_tdata(31 downto 16);
-   alias a_axis_fifo_bq       is s_axis_tdata(15 downto  0);
+   alias a_axis_fifo_bq       is s_axis_tdata(15 downto 0);
 
    signal mux_fsync_l         : std_logic_vector(3 downto 0);
    signal mux_fsync_h         : std_logic_vector(3 downto 0);
@@ -78,7 +78,7 @@ architecture ARCH of LMS7002_TX is
 begin
 
    -- Keep framing active even when the stream has no valid data.
-   process (CLK, RESET_N) is
+   frame_phase_proc : process (CLK, RESET_N) is
    begin
 
       if (RESET_N = '0') then
@@ -87,7 +87,7 @@ begin
          frame_phase <= not frame_phase;
       end if;
 
-   end process;
+   end process frame_phase_proc;
 
    -- Two-clock modes accept one word at the first phase of each frame.
    s_axis_tready_reg <= '0' when RESET_N = '0' else
@@ -95,13 +95,13 @@ begin
                         frame_phase;
 
    -- diq_l and diq_h shift registers
-   process (CLK, RESET_N) is
+   diq_h_reg_proc : process (CLK, RESET_N) is
    begin
 
       if (RESET_N = '0') then
          diq_h_reg <= (others => (others => '0'));
       elsif rising_edge(CLK) then
-         if (s_axis_tready_reg = '1' and S_AXIS_TVALID ='1') then
+         if (s_axis_tready_reg = '1' and S_AXIS_TVALID = '1') then
             diq_h_reg(0) <= a_axis_fifo_ai;
             if (MIMO_EN = '1') then
                diq_h_reg(1) <= a_axis_fifo_bi;
@@ -114,15 +114,15 @@ begin
          end if;
       end if;
 
-   end process;
+   end process diq_h_reg_proc;
 
-   process (CLK, RESET_N) is
+   diq_l_reg_proc : process (CLK, RESET_N) is
    begin
 
       if (RESET_N = '0') then
          diq_l_reg <= (others => (others => '0'));
       elsif rising_edge(CLK) then
-         if (s_axis_tready_reg = '1' and S_AXIS_TVALID ='1') then
+         if (s_axis_tready_reg = '1' and S_AXIS_TVALID = '1') then
             diq_l_reg(0) <= a_axis_fifo_aq;
             if (MIMO_EN = '1') then
                diq_l_reg(1) <= a_axis_fifo_bq;
@@ -135,15 +135,15 @@ begin
          end if;
       end if;
 
-   end process;
+   end process diq_l_reg_proc;
 
    -- ----------------------------------------------------------------------------
    -- Muxes for fsync signal
    -- ----------------------------------------------------------------------------
-   mux_fsync_h <= "1111" when (MIMO_EN ='0' and DDR_EN ='1' and TRXIQPULSE='0') else
+   mux_fsync_h <= "1111" when (MIMO_EN = '0' and DDR_EN = '1' and TRXIQPULSE = '0') else
                   "0101";
 
-   mux_fsync_l <= "0000" when (MIMO_EN ='0' and DDR_EN = '1') or TRXIQPULSE='1' else
+   mux_fsync_l <= "0000" when (MIMO_EN = '0' and DDR_EN = '1') or TRXIQPULSE = '1' else
                   "0101";
 
    int_fsync_h <= (not mux_fsync_h(3) & not mux_fsync_h(2) & not mux_fsync_h(1) & not mux_fsync_h(0)) when FIDM = '0' else
@@ -169,6 +169,6 @@ begin
 
    S_AXIS_TREADY <= s_axis_tready_reg;
 
-end architecture ARCH;
+end architecture arch;
 
 

@@ -431,13 +431,13 @@ class SampleCounter64(LiteXModule):
         self.counter64 = VHDLInstance(platform, "counter64",
             files = ["gateware/LimeDFB/rx_path_top/src/counter64.vhd"],
 
-            i_clk     = ClockSignal(),
-            i_rst     = self.rst,
-            i_inc_en  = self.inc_en,
-            i_inc_val = self.inc_val,
-            i_ld      = self.ld,
-            i_ld_val  = self.ld_val,
-            o_count_o = self.count_o,
+            i_CLK     = ClockSignal(),
+            i_RST     = self.rst,
+            i_INC_EN  = self.inc_en,
+            i_INC_VAL = self.inc_val,
+            i_LD      = self.ld,
+            i_LD_VAL  = self.ld_val,
+            o_COUNT_O = self.count_o,
         )
 
 # ---------------------------------------------------------------------------------
@@ -555,25 +555,25 @@ class ChannelCombiner(LiteXModule):
             flatten_source = False,
 
             # Clk/Reset.
-            i_aclk                  =ClockSignal(),  # S_AXIS_IQSMPLS_ACLK
-            i_aresetn               =self.s_clk_rst_n,  # S_AXIS_IQSMPLS_ARESETN
+            i_ACLK                  =ClockSignal(),  # S_AXIS_IQSMPLS_ACLK
+            i_ARESETN               =self.s_clk_rst_n,  # S_AXIS_IQSMPLS_ARESETN
             # AXI Stream Slave
-            i_s_axis_tvalid         =self.sink.valid,
-            o_s_axis_tready         =self.sink.ready,
-            i_s_axis_tdata          =self.sink.data,
-            i_s_axis_tkeep          =self.sink.keep,
-            i_s_axis_tuser          =self.s_clk_ch_en,
-            i_s_axis_tlast          =self.sink.last,
+            i_S_AXIS_TVALID         =self.sink.valid,
+            o_S_AXIS_TREADY         =self.sink.ready,
+            i_S_AXIS_TDATA          =self.sink.data,
+            i_S_AXIS_TKEEP          =self.sink.keep,
+            i_S_AXIS_TUSER          =self.s_clk_ch_en,
+            i_S_AXIS_TLAST          =self.sink.last,
             # AXI Stream Master
-            o_m_axis_tvalid         =self.source.valid,
-            i_m_axis_tready         =self.source.ready,
-            o_m_axis_tdata          =self.source.data,
-            o_m_axis_tkeep          =self.source.keep,
-            o_m_axis_tlast          =self.source.last,
-            o_debug_write_pointer   =self.debug_write_pointer,
-            o_debug_read_pointer    =self.debug_read_pointer,
-            o_debug_wrusedw         =self.debug_wrusedw,
-            o_debug_pipeline_en     =self.debug_pipeline_en,
+            o_M_AXIS_TVALID         =self.source.valid,
+            i_M_AXIS_TREADY         =self.source.ready,
+            o_M_AXIS_TDATA          =self.source.data,
+            o_M_AXIS_TKEEP          =self.source.keep,
+            o_M_AXIS_TLAST          =self.source.last,
+            o_DEBUG_WRITE_POINTER   =self.debug_write_pointer,
+            o_DEBUG_READ_POINTER    =self.debug_read_pointer,
+            o_DEBUG_WRUSEDW         =self.debug_wrusedw,
+            o_DEBUG_PIPELINE_EN     =self.debug_pipeline_en,
         )
 
 # ---------------------------------------------------------------------------------
@@ -737,7 +737,7 @@ class Data2PacketsFSM(LiteXModule):
 
         # --- VHDL Instance ---
         # sink_fifo.source ->  DATA2PACKETS_FSM -> source_fifo.sink
-        self.data2packets_fsm = VHDLInstance(platform, "DATA2PACKETS_FSM",
+        self.data2packets_fsm = VHDLInstance(platform, "data2packets_fsm",
             files = ["gateware/LimeDFB/rx_path_top/src/data2packets_fsm.vhd"],
 
             # Clk/Reset.

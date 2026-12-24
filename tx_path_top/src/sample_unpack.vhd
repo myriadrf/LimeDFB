@@ -14,10 +14,10 @@
 -- ----------------------------------------------------------------------------
 
 library ieee;
-   use ieee.std_logic_1164.all;
-   use ieee.numeric_std.all;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
 
-entity SAMPLE_UNPACK is
+entity sample_unpack is
    port (
       AXIS_ACLK      : in    std_logic;
       AXIS_ARESET_N  : in    std_logic;
@@ -34,14 +34,14 @@ entity SAMPLE_UNPACK is
 
       CH_EN          : in    std_logic_vector(1 downto 0)
    );
-end entity SAMPLE_UNPACK;
+end entity sample_unpack;
 
-architecture RTL of SAMPLE_UNPACK is
+architecture rtl of sample_unpack is
 
-   type T_STATE is (WAIT_PACKET, SISO_16BIT, MIMO_16BIT);
+   type t_STATE is (WAIT_PACKET, SISO_16BIT, MIMO_16BIT);
 
-   signal state               : T_STATE;
- 
+   signal state               : t_STATE;
+
    signal data_counter        : integer range 0 to 15;
    signal offset              : integer;
    signal int_rst_n           : std_logic;
@@ -61,9 +61,10 @@ begin
    state  <= MIMO_16BIT when CH_EN = "11" else
              SISO_16BIT when (CH_EN = "01" or CH_EN = "10") else
              WAIT_PACKET;
-   offset <= 32 when CH_EN = "01" else 0;
+   offset <= 32 when CH_EN = "01" else
+             0;
 
-   FSM_PROC : process (AXIS_ACLK, int_rst_n)
+   fsm_proc : process (AXIS_ACLK, int_rst_n) is
    begin
 
       if (int_rst_n = '0') then
@@ -75,25 +76,25 @@ begin
             -- Actions for MIMO_12BIT state
             when SISO_16BIT =>
 
-                     -- Advance only on a real transfer of the CURRENT input word.
-                     if S_AXIS_TVALID = '1' and M_AXIS_TREADY = '1' then
-                        if data_counter < 3 then
-                            data_counter <= data_counter + 1;
-                        else
-                            data_counter <= 0;
-                        end if;
-                     end if;
+               -- Advance only on a real transfer of the CURRENT input word.
+               if S_AXIS_TVALID = '1' and M_AXIS_TREADY = '1' then
+                  if data_counter < 3 then
+                     data_counter <= data_counter + 1;
+                  else
+                     data_counter <= 0;
+                  end if;
+               end if;
 
             -- Actions for MIMO_16BIT state
             when MIMO_16BIT =>
 
-                     if S_AXIS_TVALID = '1' and M_AXIS_TREADY = '1' then
-                        if data_counter < 1 then
-                            data_counter <= data_counter + 1;
-                        else
-                            data_counter <= 0;
-                        end if;
-                     end if;
+               if S_AXIS_TVALID = '1' and M_AXIS_TREADY = '1' then
+                  if data_counter < 1 then
+                     data_counter <= data_counter + 1;
+                  else
+                     data_counter <= 0;
+                  end if;
+               end if;
 
             when others =>
                data_counter <= 0;
@@ -102,53 +103,62 @@ begin
 
       end if;
 
-   end process FSM_PROC;
+   end process fsm_proc;
 
-   process(all)
+   s_axi_data32_proc : process (all) is
    begin
-     case data_counter is
-        when 0 =>
-           s_axi_data32 <= S_AXIS_TDATA(31 + (32 * 0) downto 0 + (32 * 0));
-        when 1 =>
-           s_axi_data32 <= S_AXIS_TDATA(31 + (32 * 1) downto 0 + (32 * 1));
-        when 2 =>
-           s_axi_data32 <= S_AXIS_TDATA(31 + (32 * 2) downto 0 + (32 * 2));
-        when others =>
-           s_axi_data32 <= S_AXIS_TDATA(31 + (32 * 3) downto 0 + (32 * 3));
-     end case;
-     if data_counter = 0 then
-        s_axi_data64 <=
-               S_AXIS_TDATA(15 downto  0) & -- AI
-               S_AXIS_TDATA(31 downto 16) & -- AQ
-               S_AXIS_TDATA(47 downto 32) & -- BI
-               S_AXIS_TDATA(63 downto 48);  -- BQ
-     else
-        s_axi_data64 <=
-               S_AXIS_TDATA( 79 downto  64) & -- AI
-               S_AXIS_TDATA( 95 downto  80) & -- AQ
-               S_AXIS_TDATA(111 downto  96) & -- BI
-               S_AXIS_TDATA(127 downto 112);  -- BQ
-     end if;
-   end process;
 
-   fsm_async : process(all)
+      case data_counter is
+
+         when 0 =>
+            s_axi_data32 <= S_AXIS_TDATA(31 + (32 * 0) downto 0 + (32 * 0));
+
+         when 1 =>
+            s_axi_data32 <= S_AXIS_TDATA(31 + (32 * 1) downto 0 + (32 * 1));
+
+         when 2 =>
+            s_axi_data32 <= S_AXIS_TDATA(31 + (32 * 2) downto 0 + (32 * 2));
+
+         when others =>
+            s_axi_data32 <= S_AXIS_TDATA(31 + (32 * 3) downto 0 + (32 * 3));
+
+      end case;
+
+      if data_counter = 0 then
+         -- BQ in the low bits, then BI, AQ and AI
+         s_axi_data64 <= S_AXIS_TDATA(15 downto 0) &
+                         S_AXIS_TDATA(31 downto 16) &
+                         S_AXIS_TDATA(47 downto 32) &
+                         S_AXIS_TDATA(63 downto 48);
+      else
+         -- BQ in the low bits, then BI, AQ and AI
+         s_axi_data64 <= S_AXIS_TDATA( 79 downto 64) &
+                         S_AXIS_TDATA( 95 downto 80) &
+                         S_AXIS_TDATA(111 downto 96) &
+                         S_AXIS_TDATA(127 downto 112);
+      end if;
+
+   end process s_axi_data32_proc;
+
+   fsm_async : process (all) is
    begin
+
       s_axis_tready_skip <= '0';
 
       case state is
 
          when SISO_16BIT =>
-         -- Just in case - avoid invalid values
+            -- Just in case - avoid invalid values
             if (data_counter <= 3) then
                if offset = 32 then
                   M_AXIS_TDATA(31 downto 16) <= (others => '0');
                   M_AXIS_TDATA(15 downto  0) <= (others => '0');
-                  M_AXIS_TDATA(63 downto 48) <= s_axi_data32(15 downto  0);
+                  M_AXIS_TDATA(63 downto 48) <= s_axi_data32(15 downto 0);
                   M_AXIS_TDATA(47 downto 32) <= s_axi_data32(31 downto 16);
                else
                   M_AXIS_TDATA(63 downto 48) <= (others => '0');
                   M_AXIS_TDATA(47 downto 32) <= (others => '0');
-                  M_AXIS_TDATA(31 downto 16) <= s_axi_data32(15 downto  0);
+                  M_AXIS_TDATA(31 downto 16) <= s_axi_data32(15 downto 0);
                   M_AXIS_TDATA(15 downto 0 ) <= s_axi_data32(31 downto 16);
                end if;
                if data_counter = 3 then
@@ -161,7 +171,7 @@ begin
             end if;
 
          when MIMO_16BIT =>
-         -- Just in case - avoid invalid values
+            -- Just in case - avoid invalid values
             if (data_counter <= 1) then
                M_AXIS_TDATA <= s_axi_data64;
                if data_counter = 1 then
@@ -173,23 +183,24 @@ begin
                M_AXIS_TDATA <= (others => '0');
             end if;
 
-         when others => 
+         when others =>
             M_AXIS_TDATA <= (others => '0');
-         
+
       end case;
 
-   end process;
-
+   end process fsm_async;
 
    -- Output valid follows the current input word (M_AXIS_TDATA is decoded combinationally from
    -- S_AXIS_TDATA). It used to be S_AXIS_TVALID registered, i.e. a cycle late: whenever the input
    -- FIFO ran empty for a cycle mid-stream, a chunk of a stale word was emitted and data_counter
    -- advanced without an input word, so the next word started at the wrong chunk (duplicated /
    -- skipped samples, e.g. at packet boundaries when the TX buffer runs just in time).
-   M_AXIS_TVALID <= S_AXIS_TVALID when (state = SISO_16BIT or state = MIMO_16BIT) else '0';
+   M_AXIS_TVALID <= S_AXIS_TVALID when (state = SISO_16BIT or state = MIMO_16BIT) else
+                    '0';
    S_AXIS_TREADY <= '1' when (M_AXIS_TREADY = '1' and S_AXIS_TVALID = '1' and
-                              (state = SISO_16BIT or state = MIMO_16BIT) and s_axis_tready_skip='0') else '0';
+                                (state = SISO_16BIT or state = MIMO_16BIT) and s_axis_tready_skip = '0') else
+                    '0';
 
 -- Implementation of the architecture goes here
 
-end architecture RTL;
+end architecture rtl;

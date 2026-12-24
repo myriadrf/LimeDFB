@@ -189,11 +189,11 @@ class LMS7002Top(LiteXModule):
         tx_cdc_lms_ready   = Signal()
         self.comb += self.tx_cdc.source.ready.eq(tx_cdc_lms_ready | ~tx_reset_n)
 
-        self.lms7002_tx = VHDLInstance(platform, "LMS7002_TX",
+        self.lms7002_tx = VHDLInstance(platform, "lms7002_tx",
             files = ["gateware/LimeDFB/lms7002/src/lms7002_tx.vhd"],
 
             # Parameters.
-            p_G_IQ_WIDTH      = diq_width,
+            p_g_IQ_WIDTH      = diq_width,
 
             # Clk/Reset.
             i_CLK             = ClockSignal("lms_tx"),
@@ -228,12 +228,12 @@ class LMS7002Top(LiteXModule):
         self.edge_delay = VHDLInstance(platform, "edge_delay",
             files = ["gateware/LimeDFB/lms7002/src/edge_delay.vhd"],
 
-            i_clk       = ClockSignal("lms_tx"),
-            i_reset_n   = tx_reset_n,
-            i_rise_dly  = fpgacfg_manager.txant_pre,
-            i_fall_dly  = fpgacfg_manager.txant_post,
-            i_d         = self.tx_cdc.source.valid,
-            o_q         = self.tx_ant_en,
+            i_CLK       = ClockSignal("lms_tx"),
+            i_RESET_N   = tx_reset_n,
+            i_RISE_DLY  = fpgacfg_manager.txant_pre,
+            i_FALL_DLY  = fpgacfg_manager.txant_post,
+            i_D         = self.tx_cdc.source.valid,
+            o_Q         = self.tx_ant_en,
         )
 
 
@@ -243,15 +243,15 @@ class LMS7002Top(LiteXModule):
             files = ["gateware/LimeDFB/lms7002/src/test_data_dd.vhd"],
 
             # Clk/Reset.
-            i_clk       = ClockSignal("lms_tx"),
-            i_reset_n   = ~ResetSignal("lms_tx"),
+            i_CLK       = ClockSignal("lms_tx"),
+            i_RESET_N   = ~ResetSignal("lms_tx"),
             # Mode Settings.
-            i_fr_start  = Constant(0, 1), # External Frame ID mode. Frame start at fsync = 0, when 0. Frame start at fsync = 1, when 1.
-            i_mimo_en   = Constant(1,1),
+            i_FR_START  = Constant(0, 1), # External Frame ID mode. Frame start at fsync = 0, when 0. Frame start at fsync = 1, when 1.
+            i_MIMO_EN   = Constant(1,1),
 
             # Output.
-            o_data_h    = tx_test_data_h,
-            o_data_l    = tx_test_data_l,
+            o_DATA_H    = tx_test_data_h,
+            o_DATA_L    = tx_test_data_l,
         )
 
         # txiq_tst_ptrn.
@@ -259,16 +259,16 @@ class LMS7002Top(LiteXModule):
         txiq_tst_ptrn_params = dict()
         txiq_tst_ptrn_params.update(
             # Parameters.
-            p_diq_width = diq_width,
+            p_g_DIQ_WIDTH = diq_width,
             p_g_ALT_PTRN = int(tx_alt_test_ptrn),
 
             # Clk/Reset.
-            i_clk       = ClockSignal("lms_tx"),
-            i_reset_n   = tx_ptrn_en,
+            i_CLK       = ClockSignal("lms_tx"),
+            i_RESET_N   = tx_ptrn_en,
 
             # Output.
-            o_diq_h     = tx_tst_ptrn_h,
-            o_diq_l     = tx_tst_ptrn_l,
+            o_DIQ_H     = tx_tst_ptrn_h,
+            o_DIQ_L     = tx_tst_ptrn_l,
         )
 
         self.txiq_tst_ptrn = VHDLInstance(platform, "txiq_tst_ptrn",
@@ -315,28 +315,28 @@ class LMS7002Top(LiteXModule):
         smpl_cmp_params = dict()
         smpl_cmp_params.update(
             # Parameters.
-            p_smpl_width    = diq_width,
-            p_one_chnl      = one_chnl,
+            p_g_SMPL_WIDTH  = diq_width,
+            p_g_ONE_CHNL    = one_chnl,
 
             # Clk/Reset.
-            i_clk           = ClockSignal("lms_rx"),
-            i_reset_n       = smpl_cmp_en,
+            i_CLK           = ClockSignal("lms_rx"),
+            i_RESET_N       = smpl_cmp_en,
 
             # DIQ bus.
-            i_diq_h         = self.lms7002_ddin.rx_diq2_h,
-            i_diq_l         = self.lms7002_ddin.rx_diq2_l,
+            i_DIQ_H         = self.lms7002_ddin.rx_diq2_h,
+            i_DIQ_L         = self.lms7002_ddin.rx_diq2_l,
 
             # Control signals
-            i_cmp_start     = smpl_cmp_en,
-            i_alt_ptrn      = smpl_cmp_alt_ptrn,
-            i_alt_ab_strict = smpl_cmp_ab_strict,
-            i_cmp_length    = smpl_cmp_cnt,
-            o_cmp_done      = smpl_cmp_done,
-            o_cmp_error     = smpl_cmp_error,
-            i_cmp_AI        = Constant(0xAAA, diq_width),
-            i_cmp_AQ        = Constant(0x555, diq_width),
-            i_cmp_BI        = Constant(0xAAA, diq_width),
-            i_cmp_BQ        = Constant(0x555, diq_width),
+            i_CMP_START     = smpl_cmp_en,
+            i_ALT_PTRN      = smpl_cmp_alt_ptrn,
+            i_ALT_AB_STRICT = smpl_cmp_ab_strict,
+            i_CMP_LENGTH    = smpl_cmp_cnt,
+            o_CMP_DONE      = smpl_cmp_done,
+            o_CMP_ERROR     = smpl_cmp_error,
+            i_CMP_AI        = Constant(0xAAA, diq_width),
+            i_CMP_AQ        = Constant(0x555, diq_width),
+            i_CMP_BI        = Constant(0xAAA, diq_width),
+            i_CMP_BQ        = Constant(0x555, diq_width),
         )
         # Sample Compare Debug Signals
         self.DEBUG_SMPL_CMP_IQ_ERR       = Signal()                 # Error flag indicating IQ select framing mismatch between DIQ high and low buses
@@ -356,7 +356,7 @@ class LMS7002Top(LiteXModule):
         self.DEBUG_SMPL_CMP_ERROR_CNT    = Signal(16)               # Latched sample comparison error count at compare completion (o_cmp_error_cnt)
 
         smpl_cmp_params.update(
-            o_cmp_error_cnt      = self.DEBUG_SMPL_CMP_ERROR_CNT,
+            o_CMP_ERROR_CNT      = self.DEBUG_SMPL_CMP_ERROR_CNT,
             o_DEBUG_IQ_ERR       = self.DEBUG_SMPL_CMP_IQ_ERR,
             o_DEBUG_AI_ERR       = self.DEBUG_SMPL_CMP_AI_ERR,
             o_DEBUG_AQ_ERR       = self.DEBUG_SMPL_CMP_AQ_ERR,
@@ -384,15 +384,15 @@ class LMS7002Top(LiteXModule):
             files = ["gateware/LimeDFB/lms7002/src/test_data_dd.vhd"],
 
             # Clk/Reset.
-            i_clk       = ClockSignal("lms_rx"),
-            i_reset_n   = self.rx_reset_n,
+            i_CLK       = ClockSignal("lms_rx"),
+            i_RESET_N   = self.rx_reset_n,
             # Mode Settings.
-            i_fr_start  = Constant(0, 1), # External Frame ID mode. Frame start at fsync = 0, when 0. Frame start at fsync = 1, when 1.
-            i_mimo_en   = rx_mimo_en,     # SISO: 1; MIMO: 0
+            i_FR_START  = Constant(0, 1), # External Frame ID mode. Frame start at fsync = 0, when 0. Frame start at fsync = 1, when 1.
+            i_MIMO_EN   = rx_mimo_en,     # SISO: 1; MIMO: 0
 
             # Output.
-            o_data_h    = rx_test_data_h,
-            o_data_l    = rx_test_data_l,
+            o_DATA_H    = rx_test_data_h,
+            o_DATA_L    = rx_test_data_l,
         )
 
         rx_cdc_sink_valid = Signal()
@@ -405,27 +405,27 @@ class LMS7002Top(LiteXModule):
             p_g_M_AXIS_FIFO_WORDS = 16,
 
             # Clock/Reset.
-            i_clk                 = ClockSignal("lms_rx"),
-            i_reset_n             = self.rx_reset_n,
+            i_CLK                 = ClockSignal("lms_rx"),
+            i_RESET_N             = self.rx_reset_n,
 
             # Mode settings
-            i_trxiqpulse          = rx_trxiqpulse,
-            i_ddr_en              = rx_ddr_en,
-            i_mimo_en             = rx_mimo_en,
-            i_ch_en               = rx_ch_en,
-            i_fidm                = Constant(0, 1),
+            i_TRXIQPULSE          = rx_trxiqpulse,
+            i_DDR_EN              = rx_ddr_en,
+            i_MIMO_EN             = rx_mimo_en,
+            i_CH_EN               = rx_ch_en,
+            i_FIDM                = Constant(0, 1),
             # Tx interface data
-            i_diq_h               = self.rx_diq2_h_mux,
-            i_diq_l               = self.rx_diq2_l_mux,
+            i_DIQ_H               = self.rx_diq2_h_mux,
+            i_DIQ_L               = self.rx_diq2_l_mux,
 
             # AXI Stream Master Interface.
-            i_m_axis_areset_n     = Constant(1, 1),
-            i_m_axis_aclk         = ClockSignal("lms_rx"),
-            o_m_axis_tvalid       = rx_cdc_sink_valid,
-            o_m_axis_tdata        = self.rx_cdc.sink.data,
-            o_m_axis_tkeep        = self.rx_cdc.sink.keep,
-            i_m_axis_tready       = self.rx_cdc.sink.ready,
-            o_m_axis_tlast        = self.rx_cdc.sink.last
+            i_M_AXIS_ARESET_N     = Constant(1, 1),
+            i_M_AXIS_ACLK         = ClockSignal("lms_rx"),
+            o_M_AXIS_TVALID       = rx_cdc_sink_valid,
+            o_M_AXIS_TDATA        = self.rx_cdc.sink.data,
+            o_M_AXIS_TKEEP        = self.rx_cdc.sink.keep,
+            i_M_AXIS_TREADY       = self.rx_cdc.sink.ready,
+            o_M_AXIS_TLAST        = self.rx_cdc.sink.last
         )
 
         self.specials += MultiReg(rx_stream_en, self.rx_reset_n, odomain="lms_rx"),

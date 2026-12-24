@@ -1,8 +1,8 @@
--- ----------------------------------------------------------------------------	
--- FILE: 	general_pkg.vhd
--- DESCRIPTION:	Package for geenral functions
--- DATE:	June 8, 2017
--- AUTHOR(s):	Lime Microsystems
+-- ----------------------------------------------------------------------------
+-- FILE:   general_pkg.vhd
+-- DESCRIPTION:  Package for geenral functions
+-- DATE:  June 8, 2017
+-- AUTHOR(s):  Lime Microsystems
 -- REVISIONS:
 -- ----------------------------------------------------------------------------
 
@@ -15,33 +15,39 @@ use ieee.numeric_std.all;
 -- ----------------------------------------------------------------------------
 package general_pkg is
 
-function COUNT_ONES (vect : std_logic_vector)
+   function count_ones (
+      vect : std_logic_vector
+   )
       return integer;
-      
-end  general_pkg;
+
+end package general_pkg;
 
 -- ----------------------------------------------------------------------------
 -- Package body
 -- ----------------------------------------------------------------------------
+
 package body general_pkg is
 
--- ----------------------------------------------------------------------------
--- Count ones in std_logic_vector
--- ----------------------------------------------------------------------------
-   function COUNT_ONES (vect : std_logic_vector)  
+   -- ----------------------------------------------------------------------------
+   -- Count ones in std_logic_vector
+   -- ----------------------------------------------------------------------------
+
+   function count_ones (
+      vect : std_logic_vector
+   )
       return integer is
       variable temp : natural := 0;
-   begin  
+   begin
       for i in vect'range loop
-         if vect(i) = '1' then 
+
+         if vect(i) = '1' then
             temp := temp + 1;
          end if;
+
       end loop;
       return temp;
-   end COUNT_ONES;
-   
-   
-   
-end general_pkg;
-      
-      
+   end function count_ones;
+
+end package body general_pkg;
+
+

@@ -1,75 +1,101 @@
-LIBRARY IEEE;
-USE IEEE.STD_LOGIC_1164.ALL;
+library IEEE;
+use ieee.std_logic_1164.all;
 
-ENTITY nr_division IS
-	GENERIC (mul_n : NATURAL := 18);
-	PORT (
-		clk, reset_n, data_valid : IN STD_LOGIC;
-		A_in : IN STD_LOGIC_VECTOR(17 DOWNTO 0);
-		B_in : IN STD_LOGIC_VECTOR(17 DOWNTO 0);
-		Z_out : OUT STD_LOGIC_VECTOR(17 DOWNTO 0));
-END nr_division;
+entity nr_division is
+   generic (
+      g_MUL_N : natural := 18
+   );
+   port (
+      CLK        : in    std_logic;
+      RESET_N    : in    std_logic;
+      DATA_VALID : in    std_logic;
+      A_IN       : in    std_logic_vector(17 downto 0);
+      B_IN       : in    std_logic_vector(17 downto 0);
+      Z_OUT      : out   std_logic_vector(17 downto 0)
+   );
+end entity nr_division;
 
-ARCHITECTURE struct OF nr_division IS
+architecture struct of nr_division is
 
-	COMPONENT adder IS
-		GENERIC (
-			res_n : NATURAL := 18; 
-			op_n : NATURAL := 18; 
-			addi : NATURAL := 1);
-		PORT (
-			dataa : IN STD_LOGIC_VECTOR (op_n - 1 DOWNTO 0);
-			datab : IN STD_LOGIC_VECTOR (op_n - 1 DOWNTO 0);
-			res : OUT STD_LOGIC_VECTOR (res_n - 1 DOWNTO 0));
-	END COMPONENT adder;
+   component adder is
+      generic (
+         g_RES_N : natural := 18;
+         g_OP_N  : natural := 18;
+         g_ADDI  : natural := 1
+      );
+      port (
+         DATAA : in    std_logic_vector (g_OP_N - 1 downto 0);
+         DATAB : in    std_logic_vector (g_OP_N - 1 downto 0);
+         RES   : out   std_logic_vector (g_RES_N - 1 downto 0)
+      );
+   end component adder;
 
-	TYPE marray19x20 IS ARRAY (18 DOWNTO 0) OF STD_LOGIC_VECTOR(19 DOWNTO 0);
-	SIGNAL ax, bx, cx : marray19x20;
+   type t_MARRAY19X20 is array (18 downto 0) of std_logic_vector(19 downto 0);
 
-	TYPE marray19x18 IS ARRAY (18 DOWNTO 0) OF STD_LOGIC_VECTOR(17 DOWNTO 0);
-	SIGNAL B, C : marray19x18;
+   signal ax   : t_MARRAY19X20;
+   signal bx   : t_MARRAY19X20;
+   signal cx   : t_MARRAY19X20;
 
-	TYPE marray19x40 IS ARRAY (18 DOWNTO 0) OF STD_LOGIC_VECTOR(39 DOWNTO 0);
-	SIGNAL A : marray19x40;
+   type t_MARRAY19X18 is array (18 downto 0) of std_logic_vector(17 downto 0);
 
-BEGIN
-	PROCESS (clk, reset_n) IS
-	BEGIN
-		IF reset_n = '0' THEN
-			Z_out <= (OTHERS => '0');
-		ELSIF clk'event AND clk = '1' THEN
-			IF data_valid = '1' THEN
-				Z_out <= C(18);
-			END IF;
-		END IF;
-	END PROCESS;
+   signal b, c : t_MARRAY19X18;
 
-	A(0) <= A_in(17) & A_in(17) & A_in(17) & A_in & x"0000" & "000";
-	B(0) <= B_in;
-	C(0) <= (OTHERS => '0');
+   type t_MARRAY19X40 is array (18 downto 0) of std_logic_vector(39 downto 0);
 
-	lab : FOR i IN 1 TO 18 GENERATE
+   signal a    : t_MARRAY19X40;
 
-		ax(i) <= A(i - 1)(39 DOWNTO 20);
-		bx(i) <= B(i - 1)(17) & B(i - 1)(17) & B(i - 1);
+begin
 
-		Adder1 : adder GENERIC MAP(res_n => mul_n + 2, op_n => mul_n + 2, addi => 0)
-		PORT MAP(dataa => ax(i), datab => bx(i), res => cx(i));
+   z_out_proc : process (CLK, RESET_N) is
+   begin
 
-		PROCESS (clk) IS
-		BEGIN
-			IF clk'event AND clk = '1' THEN
-				IF data_valid = '1' THEN
-					B(i) <= B(i - 1);
-					IF cx(i)(19) = '0' THEN
-						A(i) <= cx(i)(18 DOWNTO 0) & A(i - 1)(19 DOWNTO 0) & '0';
-						C(i) <= C(i - 1)(16 DOWNTO 0) & '1';
-					ELSE
-						A(i) <= A(i - 1)(38 DOWNTO 0) & '0';
-						C(i) <= C(i - 1)(16 DOWNTO 0) & '0';
-					END IF;
-				END IF;
-			END IF;
-		END PROCESS;
-	END GENERATE;
-END struct;
+      if RESET_N = '0' then
+         Z_OUT <= (others => '0');
+      elsif CLK'event and CLK = '1' then
+         if DATA_VALID = '1' then
+            Z_OUT <= c(18);
+         end if;
+      end if;
+
+   end process z_out_proc;
+
+   a(0) <= A_IN(17) & A_IN(17) & A_IN(17) & A_IN & x"0000" & "000";
+   b(0) <= B_IN;
+   c(0) <= (others => '0');
+
+   lab : for i in 1 to 18 generate
+
+      ax(i) <= a(i - 1)(39 downto 20);
+      bx(i) <= b(i - 1)(17) & b(i - 1)(17) & b(i - 1);
+
+      inst_adder1 : adder
+         generic map (
+            g_RES_N => g_MUL_N + 2, g_OP_N => g_MUL_N + 2, g_ADDI => 0
+         )
+         port map (
+            DATAA => ax(i),
+            DATAB => bx(i),
+            RES   => cx(i)
+         );
+
+      b_proc : process (CLK) is
+      begin
+
+         if CLK'event and CLK = '1' then
+            if DATA_VALID = '1' then
+               b(i) <= b(i - 1);
+               if cx(i)(19) = '0' then
+                  a(i) <= cx(i)(18 downto 0) & a(i - 1)(19 downto 0) & '0';
+                  c(i) <= c(i - 1)(16 downto 0) & '1';
+               else
+                  a(i) <= a(i - 1)(38 downto 0) & '0';
+                  c(i) <= c(i - 1)(16 downto 0) & '0';
+               end if;
+            end if;
+         end if;
+
+      end process b_proc;
+
+   end generate lab;
+
+end architecture struct;

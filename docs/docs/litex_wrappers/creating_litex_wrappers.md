@@ -76,18 +76,18 @@ VHDL module interface:
 ```vhdl
 entity gpio_top is
    generic (
-      G_GPIO_WIDTH : integer := 8
+      g_GPIO_WIDTH : integer := 8
    );
    port (
-      GPIO_DIR          : in  std_logic_vector(G_GPIO_WIDTH-1 downto 0);
-      GPIO_OUT_VAL      : in  std_logic_vector(G_GPIO_WIDTH-1 downto 0);
-      GPIO_IN_VAL       : out std_logic_vector(G_GPIO_WIDTH-1 downto 0);
-      GPIO_OVERRIDE     : in  std_logic_vector(G_GPIO_WIDTH-1 downto 0);
-      GPIO_OVERRIDE_DIR : in  std_logic_vector(G_GPIO_WIDTH-1 downto 0);
-      GPIO_OVERRIDE_VAL : in  std_logic_vector(G_GPIO_WIDTH-1 downto 0);
-      GPIO_I            : in  std_logic_vector(G_GPIO_WIDTH-1 downto 0);
-      GPIO_O            : out std_logic_vector(G_GPIO_WIDTH-1 downto 0);
-      GPIO_T            : out std_logic_vector(G_GPIO_WIDTH-1 downto 0)
+      GPIO_DIR          : in  std_logic_vector(g_GPIO_WIDTH-1 downto 0);
+      GPIO_OUT_VAL      : in  std_logic_vector(g_GPIO_WIDTH-1 downto 0);
+      GPIO_IN_VAL       : out std_logic_vector(g_GPIO_WIDTH-1 downto 0);
+      GPIO_OVERRIDE     : in  std_logic_vector(g_GPIO_WIDTH-1 downto 0);
+      GPIO_OVERRIDE_DIR : in  std_logic_vector(g_GPIO_WIDTH-1 downto 0);
+      GPIO_OVERRIDE_VAL : in  std_logic_vector(g_GPIO_WIDTH-1 downto 0);
+      GPIO_I            : in  std_logic_vector(g_GPIO_WIDTH-1 downto 0);
+      GPIO_O            : out std_logic_vector(g_GPIO_WIDTH-1 downto 0);
+      GPIO_T            : out std_logic_vector(g_GPIO_WIDTH-1 downto 0)
    );
 end gpio_top;
 ```
@@ -96,7 +96,7 @@ LiteX equivalent:
 ```python
         self.specials += Instance("gpio_top",
             # Assign generics
-            p_G_GPIO_WIDTH      = len(pads),
+            p_g_GPIO_WIDTH      = len(pads),
             # Assign ports
             i_GPIO_DIR          = self.GPIO_DIR,
             i_GPIO_OUT_VAL      = self.GPIO_OUT_VAL,
@@ -139,7 +139,7 @@ from gateware.LimeDFB.general.vhdl_instance import VHDLInstance
             files = ["gateware/LimeDFB/gpio_top/src/gpio_top.vhd"],
 
             # Assign generics
-            p_G_GPIO_WIDTH      = len(pads),
+            p_g_GPIO_WIDTH      = len(pads),
             # Assign ports
             i_GPIO_DIR          = self.GPIO_DIR,
             # ....
@@ -205,7 +205,7 @@ class GpioTop(LiteXModule):
         # Create instance and assign params
         self.specials += Instance("gpio_top",
             # Assign generics
-            p_G_GPIO_WIDTH      = len(pads),
+            p_g_GPIO_WIDTH      = len(pads),
             # Assign ports
             i_GPIO_DIR          = self.GPIO_DIR,
             i_GPIO_OUT_VAL      = self.GPIO_OUT_VAL,

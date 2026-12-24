@@ -7,8 +7,9 @@
 -- ----------------------------------------------------------------------------
 
 -- ----------------------------------------------------------------------------
---NOTES:
+-- NOTES:
 -- ----------------------------------------------------------------------------
+
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -17,202 +18,209 @@ use work.periphcfg_pkg.all;
 -- ----------------------------------------------------------------------------
 -- Entity declaration
 -- ----------------------------------------------------------------------------
+
 entity general_periph_top is
-   generic(
-      DEV_FAMILY  : string := "CYCLONE IV E";
-      N_GPIO      : integer := 8
+   generic (
+      g_DEV_FAMILY  : string  := "CYCLONE IV E";
+      g_N_GPIO      : integer := 8
    );
    port (
       -- General ports
-      clk                  : in     std_logic; -- Free running clock
-      reset_n              : in     std_logic; -- Asynchronous, active low reset
-      
-      to_periphcfg         : out    t_TO_PERIPHCFG;
-      from_periphcfg       : in     t_FROM_PERIPHCFG;
-      
+      CLK                  : in    std_logic;                               -- Free running clock
+      RESET_N              : in    std_logic;                               -- Asynchronous, active low reset
+
+      TO_PERIPHCFG         : out   t_to_periphcfg;
+      FROM_PERIPHCFG       : in    t_from_periphcfg;
+
       -- Dual colour LEDs
       -- LED1 (Clock and PLL lock status)
-      led1_r_in            : in     std_logic;
-      led1_ctrl            : in     std_logic_vector(2 downto 0);
-      led1_g               : out    std_logic;
-      led1_r               : out    std_logic;
-      
-      --LED2 (TCXO control status)
-      led2_clk             : in     std_logic;
-      led2_adf_muxout      : in     std_logic;
-      led2_dac_ss          : in     std_logic;
-      led2_adf_ss          : in     std_logic;
-      led2_ctrl            : in     std_logic_vector(2 downto 0);
-      led2_g               : out    std_logic;
-      led2_r               : out    std_logic;
-      
-      --LED3 (FX3 and NIOS CPU busy)
-      led3_g_in            : in     std_logic;
-      led3_r_in            : in     std_logic;
-      led3_ctrl            : in     std_logic_vector(2 downto 0);
-      led3_hw_ver          : in     std_logic_vector(3 downto 0);
-      led3_g               : out    std_logic;
-      led3_r               : out    std_logic;
-      
-      --GPIO
-      gpio_dir             : in     std_logic_vector(N_GPIO-1 downto 0);
-      gpio_out_val         : in     std_logic_vector(N_GPIO-1 downto 0);
-      gpio_rd_val          : out    std_logic_vector(N_GPIO-1 downto 0);
-      gpio                 : inout  std_logic_vector(N_GPIO-1 downto 0); -- to FPGA pins
-      
-      --Fan control
-      fan_sens_in          : in     std_logic;
-      fan_ctrl_out         : out    std_logic
+      LED1_R_IN            : in    std_logic;
+      LED1_CTRL            : in    std_logic_vector(2 downto 0);
+      LED1_G               : out   std_logic;
+      LED1_R               : out   std_logic;
 
+      -- LED2 (TCXO control status)
+      LED2_CLK             : in    std_logic;
+      LED2_ADF_MUXOUT      : in    std_logic;
+      LED2_DAC_SS          : in    std_logic;
+      LED2_ADF_SS          : in    std_logic;
+      LED2_CTRL            : in    std_logic_vector(2 downto 0);
+      LED2_G               : out   std_logic;
+      LED2_R               : out   std_logic;
+
+      -- LED3 (FX3 and NIOS CPU busy)
+      LED3_G_IN            : in    std_logic;
+      LED3_R_IN            : in    std_logic;
+      LED3_CTRL            : in    std_logic_vector(2 downto 0);
+      LED3_HW_VER          : in    std_logic_vector(3 downto 0);
+      LED3_G               : out   std_logic;
+      LED3_R               : out   std_logic;
+
+      -- GPIO
+      GPIO_DIR             : in    std_logic_vector(g_N_GPIO - 1 downto 0);
+      GPIO_OUT_VAL         : in    std_logic_vector(g_N_GPIO - 1 downto 0);
+      GPIO_RD_VAL          : out   std_logic_vector(g_N_GPIO - 1 downto 0);
+      GPIO                 : inout std_logic_vector(g_N_GPIO - 1 downto 0); -- to FPGA pins
+
+      -- Fan control
+      FAN_SENS_IN          : in    std_logic;
+      FAN_CTRL_OUT         : out   std_logic
    );
-end general_periph_top;
+end entity general_periph_top;
 
 -- ----------------------------------------------------------------------------
 -- Architecture
 -- ----------------------------------------------------------------------------
+
 architecture arch of general_periph_top is
---declare signals,  components here
---inst0
-signal inst0_beat : std_logic; 
 
---inst1 
-signal inst1_board_gpio_ovrd        : std_logic_vector(15 downto 0);
-signal inst1_board_gpio_rd          : std_logic_vector(15 downto 0);
-signal inst1_board_gpio_dir         : std_logic_vector(15 downto 0);
-signal inst1_board_gpio_val         : std_logic_vector(15 downto 0);
-signal inst1_periph_input_rd_0      : std_logic_vector(15 downto 0);
-signal inst1_periph_input_rd_1      : std_logic_vector(15 downto 0);
-signal inst1_periph_output_ovrd_0   : std_logic_vector(15 downto 0);
-signal inst1_periph_output_val_0    : std_logic_vector(15 downto 0);
-signal inst1_periph_output_ovrd_1   : std_logic_vector(15 downto 0);
-signal inst1_periph_output_val_1    : std_logic_vector(15 downto 0);
+   -- declare signals,  components here
+   -- inst0
+   signal inst0_beat                   : std_logic;
 
---inst5
-signal inst5_gpio_in                : std_logic_vector(N_GPIO-1 downto 0);
-signal inst5_mux_sel                : std_logic_vector(N_GPIO-1 downto 0);
-signal inst5_dir_0                  : std_logic_vector(N_GPIO-1 downto 0);
-signal inst5_dir_1                  : std_logic_vector(N_GPIO-1 downto 0);
-signal inst5_out_val_0              : std_logic_vector(N_GPIO-1 downto 0);
-signal inst5_out_val_1              : std_logic_vector(N_GPIO-1 downto 0);
+   -- inst1
+   signal inst1_board_gpio_ovrd        : std_logic_vector(15 downto 0);
+   signal inst1_board_gpio_rd          : std_logic_vector(15 downto 0);
+   signal inst1_board_gpio_dir         : std_logic_vector(15 downto 0);
+   signal inst1_board_gpio_val         : std_logic_vector(15 downto 0);
+   signal inst1_periph_input_rd_0      : std_logic_vector(15 downto 0);
+   signal inst1_periph_input_rd_1      : std_logic_vector(15 downto 0);
+   signal inst1_periph_output_ovrd_0   : std_logic_vector(15 downto 0);
+   signal inst1_periph_output_val_0    : std_logic_vector(15 downto 0);
+   signal inst1_periph_output_ovrd_1   : std_logic_vector(15 downto 0);
+   signal inst1_periph_output_val_1    : std_logic_vector(15 downto 0);
+
+   -- inst5
+   signal inst5_gpio_in                : std_logic_vector(g_N_GPIO - 1 downto 0);
+   signal inst5_mux_sel                : std_logic_vector(g_N_GPIO - 1 downto 0);
+   signal inst5_dir_0                  : std_logic_vector(g_N_GPIO - 1 downto 0);
+   signal inst5_dir_1                  : std_logic_vector(g_N_GPIO - 1 downto 0);
+   signal inst5_out_val_0              : std_logic_vector(g_N_GPIO - 1 downto 0);
+   signal inst5_out_val_1              : std_logic_vector(g_N_GPIO - 1 downto 0);
 
 begin
-   
--- ----------------------------------------------------------------------------
--- Alive instance
--- Simple counter to toggle output
--- ----------------------------------------------------------------------------   
-   alive_inst0 : entity work.alive
-   port map(
-      clk      => clk,
-      reset_n  => reset_n,
-      beat     => inst0_beat
-   );
 
-   process(inst5_gpio_in)
-   begin 
-      inst1_board_gpio_rd <= (others=>'0');
-      inst1_board_gpio_rd(N_GPIO-1 downto 0) <= inst5_gpio_in;
-   end process;
-   
-   inst1_periph_input_rd_0 <= (others=>'0');
-   inst1_periph_input_rd_1 <= (others=>'0');
-   
--- ----------------------------------------------------------------------------
--- FPGA_LED1_cntrl instance
--- Blinking indicates presence of TCXO clock.
--- Colour indicates status of FPGA PLLs that are used for LMS digital interface clocking: 
--- Green - both PLLs are locked; Red/Green - at least one -- PLL is not locked.
--- ----------------------------------------------------------------------------
-   FPGA_LED1_cntrl_inst2 : entity work.FPGA_LED_ctrl
-   port map(
-      --input ports
-			led_r_in   		=> led1_r_in,
-			led_g_in   		=> inst0_beat,
-			led_ctrl		 	=> led1_ctrl,
-        --output ports 
-			led_r			 	=> led1_r,
-			led_g			 	=> led1_g
-   );
-   
--- ----------------------------------------------------------------------------
--- FPGA_LED2_ctrl instance
--- No light - TCXO is controlled from DAC
--- Red - TCXO is controlled from phase detector and is not locked to external reference clock,
--- Green - TCXO is controlled from phase detector and is -- locked to external reference clock
--- ---------------------------------------------------------------------------- 
-   FPGA_LED2_ctrl_inst3 : entity work.FPGA_LED2_ctrl
-      port map(
-         clk            => led2_clk,
-         reset_n        => reset_n,
-         adf_muxout     => led2_adf_muxout,
-         dac_ss         => led2_dac_ss,
-         adf_ss         => led2_adf_ss,
-         led_ctrl       => led2_ctrl,
-         led_g          => led2_g,
-         led_r          => led2_r
-      );
--- ----------------------------------------------------------------------------
--- FX3_LED_ctrl instance
--- USB3.0 (FX3) controller, slave FIFO (GPIF) interface module and NIOS CPU activity indication:
--- Green - idle, Red - busy.
--- ---------------------------------------------------------------------------- 
-   FX3_LED_ctrl_inst4 : entity work.FX3_LED_ctrl
-      port map(
-         ctrl_led_g     => led3_g_in,
-         ctrl_led_r     => led3_r_in,
-         HW_VER         => led3_hw_ver,
-         led_ctrl       => led3_ctrl,
-         led_g          => led3_g,
-         led_r          => led3_r
+   -- ----------------------------------------------------------------------------
+   -- Alive instance
+   -- Simple counter to toggle output
+   -- ----------------------------------------------------------------------------
+   inst0_alive : entity work.alive
+      port map (
+         CLK     => CLK,
+         RESET_N => RESET_N,
+         BEAT    => inst0_beat
       );
 
--- ----------------------------------------------------------------------------
--- gpio_ctrl_top instance
--- ----------------------------------------------------------------------------      
-   gpio_ctrl_top_inst5 : entity work.gpio_ctrl_top
-   generic map(
-      bus_width   => N_GPIO
-   )
-   port map(
-      gpio        => gpio,
-      gpio_in     => inst5_gpio_in,
-      mux_sel     => inst5_mux_sel,
-      dir_0       => gpio_dir,
-      dir_1       => inst5_dir_1,
-      out_val_0   => gpio_out_val,
-      out_val_1   => inst5_out_val_1
+   inst1_board_gpio_rd_proc : process (inst5_gpio_in) is
+   begin
 
-   );
-   
-   
-   inst5_mux_sel   <= from_periphcfg.BOARD_GPIO_OVRD(N_GPIO-1 downto 0);
-   inst5_dir_1     <= from_periphcfg.BOARD_GPIO_DIR(N_GPIO-1 downto 0);
-   inst5_out_val_1 <= from_periphcfg.BOARD_GPIO_VAL(N_GPIO-1 downto 0);
-   
--- ----------------------------------------------------------------------------
--- Output ports
--- ----------------------------------------------------------------------------      
-      
-   fan_ctrl_out   <= fan_sens_in when from_periphcfg.PERIPH_OUTPUT_OVRD_0(0) = '0' else 
-                     from_periphcfg.PERIPH_OUTPUT_VAL_0(0);
-                     
-   gpio_rd_val    <= inst5_gpio_in;
-   
-   process(inst5_gpio_in)
-   begin 
-      to_periphcfg.BOARD_GPIO_RD <= (others=>'0');
-      to_periphcfg.BOARD_GPIO_RD(N_GPIO-1 downto 0) <= inst5_gpio_in;
-   end process;
-   
-   process(fan_sens_in)
-   begin 
-      to_periphcfg.PERIPH_INPUT_RD_0 <= (others=>'0');
-      to_periphcfg.PERIPH_INPUT_RD_0(0) <= fan_sens_in;
-   end process;
-   
-   to_periphcfg.PERIPH_INPUT_RD_1 <= (others=>'0');
-                     
-      
-end arch;   
+      inst1_board_gpio_rd                        <= (others => '0');
+      inst1_board_gpio_rd(g_N_GPIO - 1 downto 0) <= inst5_gpio_in;
+
+   end process inst1_board_gpio_rd_proc;
+
+   inst1_periph_input_rd_0 <= (others => '0');
+   inst1_periph_input_rd_1 <= (others => '0');
+
+   -- ----------------------------------------------------------------------------
+   -- FPGA_LED1_cntrl instance
+   -- Blinking indicates presence of TCXO clock.
+   -- Colour indicates status of FPGA PLLs that are used for LMS digital interface clocking:
+   -- Green - both PLLs are locked; Red/Green - at least one -- PLL is not locked.
+   -- ----------------------------------------------------------------------------
+   inst2_fpga_led1_cntrl : entity work.fpga_led_ctrl
+      port map (
+         -- input ports
+         LED_R_IN => LED1_R_IN,
+         LED_G_IN => inst0_beat,
+         LED_CTRL => LED1_CTRL,
+         -- output ports
+         LED_R => LED1_R,
+         LED_G => LED1_G
+      );
+
+   -- ----------------------------------------------------------------------------
+   -- FPGA_LED2_ctrl instance
+   -- No light - TCXO is controlled from DAC
+   -- Red - TCXO is controlled from phase detector and is not locked to external reference clock,
+   -- Green - TCXO is controlled from phase detector and is -- locked to external reference clock
+   -- ----------------------------------------------------------------------------
+   inst3_fpga_led2_ctrl : entity work.fpga_led2_ctrl
+      port map (
+         CLK        => LED2_CLK,
+         RESET_N    => RESET_N,
+         ADF_MUXOUT => LED2_ADF_MUXOUT,
+         DAC_SS     => LED2_DAC_SS,
+         ADF_SS     => LED2_ADF_SS,
+         LED_CTRL   => LED2_CTRL,
+         LED_G      => LED2_G,
+         LED_R      => LED2_R
+      );
+
+   -- ----------------------------------------------------------------------------
+   -- FX3_LED_ctrl instance
+   -- USB3.0 (FX3) controller, slave FIFO (GPIF) interface module and NIOS CPU activity indication:
+   -- Green - idle, Red - busy.
+   -- ----------------------------------------------------------------------------
+   inst4_fx3_led_ctrl : entity work.fx3_led_ctrl
+      port map (
+         CTRL_LED_G => LED3_G_IN,
+         CTRL_LED_R => LED3_R_IN,
+         HW_VER     => LED3_HW_VER,
+         LED_CTRL   => LED3_CTRL,
+         LED_G      => LED3_G,
+         LED_R      => LED3_R
+      );
+
+   -- ----------------------------------------------------------------------------
+   -- gpio_ctrl_top instance
+   -- ----------------------------------------------------------------------------
+   inst5_gpio_ctrl_top : entity work.gpio_ctrl_top
+      generic map (
+         g_BUS_WIDTH => g_N_GPIO
+      )
+      port map (
+         GPIO      => GPIO,
+         GPIO_IN   => inst5_gpio_in,
+         MUX_SEL   => inst5_mux_sel,
+         DIR_0     => GPIO_DIR,
+         DIR_1     => inst5_dir_1,
+         OUT_VAL_0 => GPIO_OUT_VAL,
+         OUT_VAL_1 => inst5_out_val_1
+
+      );
+
+   inst5_mux_sel   <= from_periphcfg.BOARD_GPIO_OVRD(g_N_GPIO - 1 downto 0);
+   inst5_dir_1     <= from_periphcfg.BOARD_GPIO_DIR(g_N_GPIO - 1 downto 0);
+   inst5_out_val_1 <= from_periphcfg.BOARD_GPIO_VAL(g_N_GPIO - 1 downto 0);
+
+   -- ----------------------------------------------------------------------------
+   -- Output ports
+   -- ----------------------------------------------------------------------------
+
+   FAN_CTRL_OUT <= FAN_SENS_IN when from_periphcfg.PERIPH_OUTPUT_OVRD_0(0) = '0' else
+                   from_periphcfg.PERIPH_OUTPUT_VAL_0(0);
+
+   GPIO_RD_VAL <= inst5_gpio_in;
+
+   to_periphcfg_proc : process (inst5_gpio_in) is
+   begin
+
+      to_periphcfg.BOARD_GPIO_RD                        <= (others => '0');
+      to_periphcfg.BOARD_GPIO_RD(g_N_GPIO - 1 downto 0) <= inst5_gpio_in;
+
+   end process to_periphcfg_proc;
+
+   to_periphcfg_proc2 : process (FAN_SENS_IN) is
+   begin
+
+      to_periphcfg.PERIPH_INPUT_RD_0    <= (others => '0');
+      to_periphcfg.PERIPH_INPUT_RD_0(0) <= FAN_SENS_IN;
+
+   end process to_periphcfg_proc2;
+
+   to_periphcfg.PERIPH_INPUT_RD_1 <= (others => '0');
+
+end architecture arch;
 
 

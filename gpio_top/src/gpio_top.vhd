@@ -11,47 +11,47 @@
 -- ----------------------------------------------------------------------------
 
 library ieee;
-   use ieee.std_logic_1164.all;
-   use ieee.numeric_std.all;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
 
 -- ----------------------------------------------------------------------------
 -- Entity declaration
 -- ----------------------------------------------------------------------------
 
-entity GPIO_TOP is
+entity gpio_top is
    generic (
-      G_GPIO_WIDTH : integer := 12 --! Number of GPIOs
+      g_GPIO_WIDTH : integer := 12 --! Number of GPIOs
    );
    port (
       -- from logic
-      GPIO_DIR          : in    std_logic_vector(G_GPIO_WIDTH - 1 downto 0); --! GPIO direction (0 - Output, 1 - Input)
-      GPIO_OUT_VAL      : in    std_logic_vector(G_GPIO_WIDTH - 1 downto 0); --! GPIO output value
-      GPIO_IN_VAL       : out   std_logic_vector(G_GPIO_WIDTH - 1 downto 0); --! GPIO input value
-      GPIO_OVERRIDE     : in    std_logic_vector(G_GPIO_WIDTH - 1 downto 0); --! GPIO output override enable
-      GPIO_OVERRIDE_DIR : in    std_logic_vector(G_GPIO_WIDTH - 1 downto 0); --! GPIO output override direction (0 - Output, 1 - Input)
-      GPIO_OVERRIDE_VAL : in    std_logic_vector(G_GPIO_WIDTH - 1 downto 0); --! GPIO output override value
+      GPIO_DIR          : in    std_logic_vector(g_GPIO_WIDTH - 1 downto 0); --! GPIO direction (0 - Output, 1 - Input)
+      GPIO_OUT_VAL      : in    std_logic_vector(g_GPIO_WIDTH - 1 downto 0); --! GPIO output value
+      GPIO_IN_VAL       : out   std_logic_vector(g_GPIO_WIDTH - 1 downto 0); --! GPIO input value
+      GPIO_OVERRIDE     : in    std_logic_vector(g_GPIO_WIDTH - 1 downto 0); --! GPIO output override enable
+      GPIO_OVERRIDE_DIR : in    std_logic_vector(g_GPIO_WIDTH - 1 downto 0); --! GPIO output override direction (0 - Output, 1 - Input)
+      GPIO_OVERRIDE_VAL : in    std_logic_vector(g_GPIO_WIDTH - 1 downto 0); --! GPIO output override value
       -- to io ports
-      GPIO_I            : in    std_logic_vector(G_GPIO_WIDTH - 1 downto 0); --! GPIO input (from IO)
-      GPIO_O            : out   std_logic_vector(G_GPIO_WIDTH - 1 downto 0); --! GPIO output (to IO)
-      GPIO_OE           : out   std_logic_vector(G_GPIO_WIDTH - 1 downto 0)  --! GPIO direction
+      GPIO_I            : in    std_logic_vector(g_GPIO_WIDTH - 1 downto 0); --! GPIO input (from IO)
+      GPIO_O            : out   std_logic_vector(g_GPIO_WIDTH - 1 downto 0); --! GPIO output (to IO)
+      GPIO_OE           : out   std_logic_vector(g_GPIO_WIDTH - 1 downto 0)  --! GPIO direction
    );
-end entity GPIO_TOP;
+end entity gpio_top;
 
 -- ----------------------------------------------------------------------------
 -- Architecture
 -- ----------------------------------------------------------------------------
 
-architecture ARCH of GPIO_TOP is
+architecture arch of gpio_top is
 
-   signal internal_gpio_out : std_logic_vector(G_GPIO_WIDTH - 1 downto 0);
+   signal internal_gpio_out : std_logic_vector(g_GPIO_WIDTH - 1 downto 0);
 
 begin
 
    -- Mux to determine if override is used
-   MUX : process (GPIO_DIR, GPIO_OUT_VAL, GPIO_OVERRIDE,GPIO_OVERRIDE_DIR, GPIO_OVERRIDE_VAL, GPIO_I, internal_gpio_out) is
+   mux : process (GPIO_DIR, GPIO_OUT_VAL, GPIO_OVERRIDE, GPIO_OVERRIDE_DIR, GPIO_OVERRIDE_VAL, GPIO_I, internal_gpio_out) is
    begin
 
-      gpio_internal_assign : for i in 0 to G_GPIO_WIDTH - 1 loop
+      gpio_internal_assign : for i in 0 to g_GPIO_WIDTH - 1 loop
 
          if (GPIO_OVERRIDE(i) = '0') then
             internal_gpio_out(i) <= GPIO_OUT_VAL(i);
@@ -66,7 +66,7 @@ begin
       -- Mux to always return actual value present on pin regardless of direction selected
       -- (Returns internal gpio output value if direction is out)
 
-      gpio_in_assign : for i in 0 to G_GPIO_WIDTH - 1 loop
+      gpio_in_assign : for i in 0 to g_GPIO_WIDTH - 1 loop
 
          if (GPIO_DIR(i) = '1') then
             GPIO_IN_VAL(i) <= GPIO_I(i);
@@ -77,8 +77,7 @@ begin
       end loop gpio_in_assign;
 
       GPIO_O <= internal_gpio_out;
-      
 
-   end process MUX;
+   end process mux;
 
-end architecture ARCH;
+end architecture arch;

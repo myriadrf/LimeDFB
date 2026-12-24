@@ -10,6 +10,7 @@
 -- NOTES:
 -- VHDL-2008
 -- ----------------------------------------------------------------------------
+
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -22,13 +23,13 @@ package axis_pkg is
    -- AXI Stream signal record
    -- tdata and tkeep must be constrained when declaring signal for e.g:
    -- signal axis_my_bus   : t_AXI_STREAM(tdata(127 downto 0), tkeep(15 downto 0));
-   
+
    type t_AXI_STREAM is record
-      tdata  : std_logic_vector;    -- Data
-      tkeep  : std_logic_vector;    -- Byte enables (optional)
-      tlast  : std_logic;           -- End of frame
-      tvalid : std_logic;           -- Valid signal
-      tready : std_logic;           -- Ready signal
-   end record; 
-   
+      tdata  : std_logic_vector; -- Data
+      tkeep  : std_logic_vector; -- Byte enables (optional)
+      tlast  : std_logic;        -- End of frame
+      tvalid : std_logic;        -- Valid signal
+      tready : std_logic;        -- Ready signal
+   end record t_AXI_STREAM;
+
 end package axis_pkg;

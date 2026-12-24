@@ -32,12 +32,12 @@ class PPSDetector(LiteXModule):
         # ---------
         self.specials += Instance("pps_detector",
             # Clk/Rst.
-            i_clk        = ClockSignal("sys"),
-            i_reset      = ResetSignal("sys"),
+            i_CLK        = ClockSignal("sys"),
+            i_RESET      = ResetSignal("sys"),
 
             # PPS Input/Output.
-            i_pps        = self.pps_sync,
-            o_pps_active = self.pps_active
+            i_PPS        = self.pps_sync,
+            o_PPS_ACTIVE = self.pps_active
         )
 
     def add_sources(self):
@@ -48,8 +48,8 @@ class PPSDetector(LiteXModule):
         self.vhd2v_converter = VHD2VConverter(LiteXContext.platform,
             top_entity     = "pps_detector",
             params         = dict(
-                p_CLK_FREQ_HZ = LiteXContext.top.sys_clk_freq,
-                p_TOLERANCE   = int(LiteXContext.top.sys_clk_freq * 0.2), #Set tolerance to 20% of sys_clk
+                p_g_CLK_FREQ_HZ = LiteXContext.top.sys_clk_freq,
+                p_g_TOLERANCE   = int(LiteXContext.top.sys_clk_freq * 0.2), #Set tolerance to 20% of sys_clk
             ),
             flatten_source = False,
             files          = [

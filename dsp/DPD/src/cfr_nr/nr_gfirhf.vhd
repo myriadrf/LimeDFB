@@ -1,149 +1,178 @@
--- ----------------------------------------------------------------------------	
--- FILE: 	nr_gfirhf.vhd
--- DESCRIPTION:	Filtering engine of the phase equaliser.
+-- ----------------------------------------------------------------------------
+-- FILE:   nr_gfirhf.vhd
+-- DESCRIPTION:  Filtering engine of the phase equaliser.
 -- DATE:
 -- AUTHOR(s):
 -- REVISIONS:
--- ----------------------------------------------------------------------------	
+-- ----------------------------------------------------------------------------
 
-LIBRARY ieee;
-USE ieee.std_logic_1164.ALL;
-USE work.nr_mem_package.ALL;
+library ieee;
+use ieee.std_logic_1164.all;
+use work.nr_mem_package.all;
 
 -- ----------------------------------------------------------------------------
 -- Entity declaration
 -- ----------------------------------------------------------------------------
-ENTITY nr_gfirhf IS
-	PORT (
-		-- Clock related inputs
-		sleep : IN STD_LOGIC; -- Sleep signal
-		clk : IN STD_LOGIC; -- Clock
-		reset : IN STD_LOGIC; -- Reset
-		reset_mem_n : IN STD_LOGIC;
 
-		bypass : IN STD_LOGIC;
-		odd, half : IN STD_LOGIC;
+entity nr_gfirhf is
+   port (
+      -- Clock related inputs
+      SLEEP       : in    std_logic; -- Sleep signal
+      CLK         : in    std_logic; -- Clock
+      RESET       : in    std_logic; -- Reset
+      RESET_MEM_N : in    std_logic;
 
-		-- Data input signals
-		xi : IN STD_LOGIC_VECTOR(15 DOWNTO 0);
-		xq : IN STD_LOGIC_VECTOR(15 DOWNTO 0);
+      BYPASS      : in    std_logic;
+      ODD         : in    std_logic;
+      HALF        : in    std_logic;
 
-		-- Coefficient memory interface
-		maddressf0 : IN STD_LOGIC_VECTOR(8 DOWNTO 0);
-		maddressf1 : IN STD_LOGIC_VECTOR(8 DOWNTO 0);
+      -- Data input signals
+      XI          : in    std_logic_vector(15 downto 0);
+      XQ          : in    std_logic_vector(15 downto 0);
 
-		mimo_en : IN STD_LOGIC;
-		sdin : IN STD_LOGIC; -- Data in
-		sclk : IN STD_LOGIC; -- Data clock
-		sen : IN STD_LOGIC; -- Enable signal (active low)
-		sdout : OUT STD_LOGIC; -- Data out
-		oen : OUT STD_LOGIC;
+      -- Coefficient memory interface
+      MADDRESSF0  : in    std_logic_vector(8 downto 0);
+      MADDRESSF1  : in    std_logic_vector(8 downto 0);
 
-		yi : OUT STD_LOGIC_VECTOR(17 DOWNTO 0);
-		yq : OUT STD_LOGIC_VECTOR(17 DOWNTO 0);
-		xen : OUT STD_LOGIC
-	);
-END nr_gfirhf;
+      MIMO_EN     : in    std_logic;
+      SDIN        : in    std_logic; -- Data in
+      SCLK        : in    std_logic; -- Data clock
+      SEN         : in    std_logic; -- Enable signal (active low)
+      SDOUT       : out   std_logic; -- Data out
+      OEN         : out   std_logic;
+
+      YI          : out   std_logic_vector(17 downto 0);
+      YQ          : out   std_logic_vector(17 downto 0);
+      XEN         : out   std_logic
+   );
+end entity nr_gfirhf;
 
 -- ----------------------------------------------------------------------------
 -- Architecture
 -- ----------------------------------------------------------------------------
-ARCHITECTURE nr_gfirhf_arch OF nr_gfirhf IS
 
-	COMPONENT nr_fehf IS
-		PORT (
-			--x : IN STD_LOGIC_VECTOR(24 DOWNTO 0); -- Input signal
-			x : IN STD_LOGIC_VECTOR(17 DOWNTO 0); -- Input signal
-			h : IN marray16x16;
-			clk, reset, sleep : IN STD_LOGIC;
-			odd, half : IN STD_LOGIC;
-			--y : OUT STD_LOGIC_VECTOR(24 DOWNTO 0) -- Filter output 
-			y : OUT STD_LOGIC_VECTOR(17 DOWNTO 0) -- Filter output       
-		);
-	END COMPONENT nr_fehf;
+architecture nr_gfirhf_arch of nr_gfirhf is
 
-	COMPONENT nr_fircms IS
-		PORT (
-			maddress : IN STD_LOGIC_VECTOR(8 DOWNTO 0);
-			mimo_en : IN STD_LOGIC;
-			sdin : IN STD_LOGIC; -- Data in
-			sclk : IN STD_LOGIC; -- Data clock
-			sen : IN STD_LOGIC; -- Enable signal (active low)
-			sdout : OUT STD_LOGIC; -- Data out
-			hreset : IN STD_LOGIC; -- Hard reset signal, resets everything		
-			oen : OUT STD_LOGIC;
-			di : OUT marray16x16
-		);
-	END COMPONENT nr_fircms;
+   component nr_fehf is
+      port (
+         -- x : IN STD_LOGIC_VECTOR(24 DOWNTO 0); -- Input signal
+         X     : in    std_logic_vector(17 downto 0); -- Input signal
+         H     : in    t_marray16x16;
+         CLK   : in    std_logic;
+         RESET : in    std_logic;
+         SLEEP : in    std_logic;
+         ODD   : in    std_logic;
+         HALF  : in    std_logic;
+         -- y : OUT STD_LOGIC_VECTOR(24 DOWNTO 0) -- Filter output
+         Y     : out   std_logic_vector(17 downto 0)  -- Filter output
+      );
+   end component nr_fehf;
 
-	SIGNAL ce0h, ce1h : marray16x16;-- Coefficients
-	SIGNAL xii, xqi, yii, yim, yqi, yqm : STD_LOGIC_VECTOR(17 DOWNTO 0);
-	SIGNAL sdout0, oen0, sdout1, oen1 : STD_LOGIC;
+   component nr_fircms is
+      port (
+         MADDRESS : in    std_logic_vector(8 downto 0);
+         MIMO_EN  : in    std_logic;
+         SDIN     : in    std_logic;                  -- Data in
+         SCLK     : in    std_logic;                  -- Data clock
+         SEN      : in    std_logic;                  -- Enable signal (active low)
+         SDOUT    : out   std_logic;                  -- Data out
+         HRESET   : in    std_logic;                  -- Hard reset signal, resets everything
+         OEN      : out   std_logic;
+         DI       : out   t_marray16x16
+      );
+   end component nr_fircms;
 
-BEGIN
+   signal ce0h, ce1h : t_marray16x16;                 -- Coefficients
+   signal xii        : std_logic_vector(17 downto 0);
+   signal xqi        : std_logic_vector(17 downto 0);
+   signal yii        : std_logic_vector(17 downto 0);
+   signal yim        : std_logic_vector(17 downto 0);
+   signal yqi        : std_logic_vector(17 downto 0);
+   signal yqm        : std_logic_vector(17 downto 0);
+   signal sdout0     : std_logic;
+   signal oen0       : std_logic;
+   signal sdout1     : std_logic;
+   signal oen1       : std_logic;
 
-	xen <= '1';
-	xii <= xi & "00"; --18 bit
-	xqi <= xq & "00";
+begin
 
-	-- Configuration engines
-	ce0 : nr_fircms PORT MAP(
-		maddress => maddressf0,
-		mimo_en => mimo_en,
-		sdin => sdin,
-		sclk => sclk,
-		sen => sen,
-		sdout => sdout0,
-		hreset => reset_mem_n,
-		oen => oen0,
-		di => ce0h
-	);
+   XEN <= '1';
+   xii <= XI & "00"; -- 18 bit
+   xqi <= XQ & "00";
 
-	ce1 : nr_fircms PORT MAP(
-		maddress => maddressf1,
-		mimo_en => mimo_en,
-		sdin => sdin,
-		sclk => sclk,
-		sen => sen,
-		sdout => sdout1,
-		hreset => reset_mem_n,
-		oen => oen1,
-		di => ce1h
-	);
+   -- Configuration engines
+   inst_ce0 : nr_fircms
+      port map (
+         MADDRESS => MADDRESSF0,
+         MIMO_EN  => MIMO_EN,
+         SDIN     => SDIN,
+         SCLK     => SCLK,
+         SEN      => SEN,
+         SDOUT    => sdout0,
+         HRESET   => RESET_MEM_N,
+         OEN      => oen0,
+         DI       => ce0h
+      );
 
-	sdout <= (sdout0 AND oen0) OR (sdout1 AND oen1);
-	oen <= oen0 OR oen1;
+   inst_ce1 : nr_fircms
+      port map (
+         MADDRESS => MADDRESSF1,
+         MIMO_EN  => MIMO_EN,
+         SDIN     => SDIN,
+         SCLK     => SCLK,
+         SEN      => SEN,
+         SDOUT    => sdout1,
+         HRESET   => RESET_MEM_N,
+         OEN      => oen1,
+         DI       => ce1h
+      );
 
-	fei0 : nr_fehf PORT MAP(
-		x => xii, h => ce0h,
-		clk => clk, reset => reset, sleep => sleep,
-		odd => odd, half => '0',
-		y => yii
-	);
+   SDOUT <= (sdout0 and oen0) or (sdout1 and oen1);
+   OEN   <= oen0 or oen1;
 
-	feq0 : nr_fehf PORT MAP(
-		x => xqi, h => ce1h,
-		clk => clk, reset => reset, sleep => sleep,
-		odd => odd, half => half,
-		y => yqi
-	);
+   inst_fei0 : nr_fehf
+      port map (
+         X     => xii,
+         H     => ce0h,
+         CLK   => CLK,
+         RESET => RESET,
+         SLEEP => SLEEP,
+         ODD   => ODD,
+         HALF  => '0',
+         Y     => yii
+      );
 
-	-- Bypass MUX'es and registers
-	yim <= xii WHEN bypass = '1' ELSE
-		yii;
-	yqm <= xqi WHEN bypass = '1' ELSE
-		yqi;
+   inst_feq0 : nr_fehf
+      port map (
+         X     => xqi,
+         H     => ce1h,
+         CLK   => CLK,
+         RESET => RESET,
+         SLEEP => SLEEP,
+         ODD   => ODD,
+         HALF  => HALF,
+         Y     => yqi
+      );
 
-	dl : PROCESS (clk, reset)
-	BEGIN
-		IF reset = '0' THEN
-			yi <= (OTHERS => '0');
-			yq <= (OTHERS => '0');
-		ELSIF clk'event AND clk = '1' THEN
-			IF sleep = '0' THEN
-				yi <= yim;
-				yq <= yqm;
-			END IF;
-		END IF;
-	END PROCESS dl;
-END nr_gfirhf_arch;
+   -- Bypass MUX'es and registers
+   yim <= xii when BYPASS = '1' else
+          yii;
+   yqm <= xqi when BYPASS = '1' else
+          yqi;
+
+   dl : process (CLK, RESET) is
+   begin
+
+      if RESET = '0' then
+         YI <= (others => '0');
+         YQ <= (others => '0');
+      elsif CLK'event and CLK = '1' then
+         if SLEEP = '0' then
+            YI <= yim;
+            YQ <= yqm;
+         end if;
+      end if;
+
+   end process dl;
+
+end architecture nr_gfirhf_arch;

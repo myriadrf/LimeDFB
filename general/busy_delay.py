@@ -33,14 +33,14 @@ class BusyDelay(LiteXModule):
             files = ["gateware/LimeDFB/general/busy_delay.vhd"],
 
             # Parameters
-            p_clock_period = clock_period,
-            p_delay_time   = delay_time,
+            p_g_CLOCK_PERIOD = clock_period,
+            p_g_DELAY_TIME   = delay_time,
 
             # Clk/Reset
-            i_clk          = ClockSignal(cd),
-            i_reset_n      = ~ResetSignal(cd),
+            i_CLK          = ClockSignal(cd),
+            i_RESET_N      = ~ResetSignal(cd),
 
             # busy IN/OUT
-            i_busy_in      = self.busy_in,
-            o_busy_out     = self.busy_out,
+            i_BUSY_IN      = self.busy_in,
+            o_BUSY_OUT     = self.busy_out,
         )

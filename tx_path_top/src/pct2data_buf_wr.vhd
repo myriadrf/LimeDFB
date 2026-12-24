@@ -11,16 +11,16 @@
 -- ----------------------------------------------------------------------------
 
 library ieee;
-   use ieee.std_logic_1164.all;
-   use ieee.numeric_std.all;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
 
 -- ----------------------------------------------------------------------------
 -- Entity declaration
 -- ----------------------------------------------------------------------------
 
-entity PCT2DATA_BUF_WR is
+entity pct2data_buf_wr is
    generic (
-      G_BUFF_COUNT      : integer := 4 -- 2,4 valid values
+      g_BUFF_COUNT      : integer := 4 -- 2,4 valid values
    );
    port (
       RESET_N              : in    std_logic;
@@ -35,41 +35,41 @@ entity PCT2DATA_BUF_WR is
       --! @virtualbus m_axis_rx @dir out Receive AXIS bus
 
       M_AXIS_ARESET_N      : in    std_logic;                                                                                                                        --! RX interface active low reset
-      M_AXIS_TVALID        : out   std_logic_vector(G_BUFF_COUNT - 1 downto 0);                                                                                      --! Received data from DIQ2 port valid signal
+      M_AXIS_TVALID        : out   std_logic_vector(g_BUFF_COUNT - 1 downto 0);                                                                                      --! Received data from DIQ2 port valid signal
       M_AXIS_TDATA         : out   std_logic_vector(127 downto 0);                                                                                                   --! Received data from DIQ2 port
-      M_AXIS_TREADY        : in    std_logic_vector(G_BUFF_COUNT - 1 downto 0);
-      M_AXIS_TLAST         : out   std_logic_vector(G_BUFF_COUNT - 1 downto 0);                                                                                      --! @end
+      M_AXIS_TREADY        : in    std_logic_vector(g_BUFF_COUNT - 1 downto 0);
+      M_AXIS_TLAST         : out   std_logic_vector(g_BUFF_COUNT - 1 downto 0);                                                                                      --! @end
 
-      BUF_EMPTY            : in    std_logic_vector(G_BUFF_COUNT - 1 downto 0)
+      BUF_EMPTY            : in    std_logic_vector(g_BUFF_COUNT - 1 downto 0)
    );
-end entity PCT2DATA_BUF_WR;
+end entity pct2data_buf_wr;
 
 -- ----------------------------------------------------------------------------
 -- Architecture
 -- ----------------------------------------------------------------------------
 
-architecture ARCH of PCT2DATA_BUF_WR is
+architecture arch of pct2data_buf_wr is
 
    -- State machine type declaration
 
-   type T_STATE is (
-      RESET_STATE,                                                                --! Reset counters and current buffer
-      WAIT_DATA,                                                                  --! Reset read counter
-      DATA,                                                                       --! Keep reading data until maximum number of reads is reached
-      SW_BUF                                                                      --! Switch buffer
+   type t_STATE is (
+      RESET_STATE,                                                                  --! Reset counters and current buffer
+      WAIT_DATA,                                                                    --! Reset read counter
+      DATA,                                                                         --! Keep reading data until maximum number of reads is reached
+      SW_BUF                                                                        --! Switch buffer
    );
 
    -- State machine signal declaration
-   signal state                     : T_STATE;                                    --! Current state
-   signal curbuf                    : integer range 0 to G_BUFF_COUNT - 1;        --! Current buffer index
-   signal conn_buf                  : std_logic;                                  --! Buffer connection signal
-   signal int_rst                   : std_logic;                                  --! Internal reset signal
+   signal state                     : t_STATE;                                      --! Current state
+   signal curbuf                    : integer range 0 to g_BUFF_COUNT - 1;          --! Current buffer index
+   signal conn_buf                  : std_logic;                                    --! Buffer connection signal
+   signal int_rst                   : std_logic;                                    --! Internal reset signal
 
-   signal rd_cnt                    : unsigned(15 downto 0);                      --! Read counter
-   signal rd_cnt_max                : unsigned(15 downto 0);                      --! Maximum read counter
-    signal m_axis_tvalid_int         : std_logic_vector(G_BUFF_COUNT - 1 downto 0);
+   signal rd_cnt                    : unsigned(15 downto 0);                        --! Read counter
+   signal rd_cnt_max                : unsigned(15 downto 0);                        --! Maximum read counter
+   signal m_axis_tvalid_int         : std_logic_vector(g_BUFF_COUNT - 1 downto 0);
 
-   constant C_RD_RATIO              : integer := (S_AXIS_TDATA'left+1) / 8;       --! Read ratio (Number of bytes in bus)
+   constant c_RD_RATIO              : integer := (S_AXIS_TDATA'left + 1) / 8;       --! Read ratio (Number of bytes in bus)
 
 begin
 
@@ -79,7 +79,7 @@ begin
    -- State machine process
    --  This process describes the behavior of the state machine.
    -------------------------------------------------------------------------
-   FSM : process (AXIS_ACLK, int_rst) is
+   fsm : process (AXIS_ACLK, int_rst) is
    begin
 
       if (int_rst = '0') then
@@ -92,7 +92,7 @@ begin
          conn_buf   <= '0';
       elsif rising_edge(AXIS_ACLK) then
          -- Reset output signals
-         conn_buf     <= '0';
+         conn_buf <= '0';
 
          case state is
 
@@ -108,10 +108,10 @@ begin
             when WAIT_DATA =>
                -- Reset read counter
                rd_cnt <= (others => '0');
-               
+
                if (S_AXIS_TVALID = '1') then
                   -- Determine maximum number of reads
-                  rd_cnt_max <= unsigned(S_AXIS_TDATA(23 downto 8)) / C_RD_RATIO; -- +1 for header
+                  rd_cnt_max <= unsigned(S_AXIS_TDATA(23 downto 8)) / c_RD_RATIO; -- +1 for header
                   -- If current buffer is empty, start reading data
                   if (BUF_EMPTY(curbuf) = '1') then
                      state    <= DATA;
@@ -128,14 +128,13 @@ begin
                      state    <= SW_BUF;
                      conn_buf <= '0';
                   end if;
-                  
                end if;
 
             when SW_BUF =>
                -- Reset read counter
                rd_cnt <= (others => '0');
                -- Switch to next buffer
-               if (curbuf = (G_BUFF_COUNT - 1)) then
+               if (curbuf = (g_BUFF_COUNT - 1)) then
                   curbuf <= 0;
                else
                   curbuf <= curbuf + 1;
@@ -151,22 +150,22 @@ begin
 
       end if;
 
-   end process FSM;
+   end process fsm;
 
    M_AXIS_TDATA  <= S_AXIS_TDATA;
    S_AXIS_TREADY <= M_AXIS_TREADY(curbuf) when conn_buf = '1' else
                     '0';
 
-    GEN_ASSIGN_VALID : for i in 0 to G_BUFF_COUNT - 1 generate
-        m_axis_tvalid_int(i) <= S_AXIS_TVALID when (curbuf=i and conn_buf='1') else
-            '0';
-            M_AXIS_TLAST(i) <= m_axis_tvalid_int(i) when (curbuf=i and (rd_cnt >= (rd_cnt_max))) else
-                '0';
-        end generate GEN_ASSIGN_VALID;
+   gen_assign_valid : for i in 0 to G_BUFF_COUNT - 1 generate
+      m_axis_tvalid_int(i) <= S_AXIS_TVALID when (curbuf = i and conn_buf = '1') else
+                              '0';
+      M_AXIS_TLAST(i)      <= m_axis_tvalid_int(i) when (curbuf = i and (rd_cnt >= (rd_cnt_max))) else
+                              '0';
+   end generate gen_assign_valid;
 
-    M_AXIS_TVALID <= m_axis_tvalid_int;
+   M_AXIS_TVALID <= m_axis_tvalid_int;
 
-end architecture ARCH;
+end architecture arch;
 
 
 

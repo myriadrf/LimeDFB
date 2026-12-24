@@ -50,8 +50,8 @@ class uart_rtl(LiteXModule):
 
         # Assign generics
         self.params_ios.update(
-            p_BAUD_RATE=uart_baudrate,
-            p_CLOCK_FREQUENCY=100000000
+            p_g_BAUD_RATE=uart_baudrate,
+            p_g_CLOCK_FREQUENCY=100000000
         )
 
         # Assign ports

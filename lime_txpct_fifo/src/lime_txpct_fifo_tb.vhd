@@ -18,38 +18,38 @@ entity lime_txpct_fifo_tb is
       g_MAX_FIFO_WORDS : positive := 16;
       g_MAX_PACKETS    : positive := 4
    );
-end entity;
+end entity lime_txpct_fifo_tb;
 
 architecture tb of lime_txpct_fifo_tb is
 
-   constant c_CLK_PERIOD         : time     := 10 ns;
+   constant c_CLK_PERIOD          : time := 10 ns;
 
    -- Small values make edge cases easy to hit.
-   constant c_MAX_FIFO_WORDS     : positive := g_MAX_FIFO_WORDS;
-   constant c_MAX_PACKETS        : positive := g_MAX_PACKETS;
+   constant c_MAX_FIFO_WORDS      : positive := g_MAX_FIFO_WORDS;
+   constant c_MAX_PACKETS         : positive := g_MAX_PACKETS;
    -- The CASE 1-25 sequences are written for the 16-word / 4-packet geometry.
-   constant c_SMALL              : boolean  := (g_MAX_FIFO_WORDS = 16 and g_MAX_PACKETS = 4);
+   constant c_SMALL               : boolean := (g_MAX_FIFO_WORDS = 16 and g_MAX_PACKETS = 4);
 
    -- Set true after pct/m_axis read side is implemented.
    constant c_ENABLE_M_AXIS_TESTS : boolean := TRUE;
 
-   signal clk   : std_logic := '0';
-   signal rst   : std_logic := '1';
+   signal clk                     : std_logic := '0';
+   signal rst                     : std_logic := '1';
 
-   signal s_axis_tdata  : std_logic_vector(127 downto 0) := (others => '0');
-   signal s_axis_tvalid : std_logic := '0';
-   signal s_axis_tready : std_logic;
+   signal s_axis_tdata            : std_logic_vector(127 downto 0) := (others => '0');
+   signal s_axis_tvalid           : std_logic                      := '0';
+   signal s_axis_tready           : std_logic;
 
-   signal m_axis_tdata  : std_logic_vector(127 downto 0);
-   signal m_axis_tvalid : std_logic;
-   signal m_axis_tready : std_logic := '0';
+   signal m_axis_tdata            : std_logic_vector(127 downto 0);
+   signal m_axis_tvalid           : std_logic;
+   signal m_axis_tready           : std_logic := '0';
 
-   signal pct_buff_cnt     : std_logic_vector(7 downto 0) := (others => '0');
-   signal payload_buff_cnt : std_logic_vector(15 downto 0) := (others => '0');
-   signal pct_rd     : std_logic := '0';
-   signal pct_clr    : std_logic := '0';
-   signal pct_valid  : std_logic;
-   signal pct_header : std_logic_vector(127 downto 0);
+   signal pct_buff_cnt            : std_logic_vector(7 downto 0)  := (others => '0');
+   signal payload_buff_cnt        : std_logic_vector(15 downto 0) := (others => '0');
+   signal pct_rd                  : std_logic                     := '0';
+   signal pct_clr                 : std_logic                     := '0';
+   signal pct_valid               : std_logic;
+   signal pct_header              : std_logic_vector(127 downto 0);
 
    procedure wait_clk_cycles (
       signal clk_i : in std_logic;
@@ -59,7 +59,7 @@ architecture tb of lime_txpct_fifo_tb is
       for i in 1 to n loop
          wait until rising_edge(clk_i);
       end loop;
-   end procedure;
+   end procedure wait_clk_cycles;
 
    procedure reset_dut (
       signal clk_i : in std_logic;
@@ -70,45 +70,49 @@ architecture tb of lime_txpct_fifo_tb is
       wait_clk_cycles(clk_i, 5);
       rst_o <= '0';
       wait_clk_cycles(clk_i, 5);
-   end procedure;
+   end procedure reset_dut;
 
    procedure wait_ready_high (
-      signal clk_i       : in std_logic;
-      signal tready_i    : in std_logic;
+      signal clk_i        : in std_logic;
+      signal tready_i     : in std_logic;
       constant max_cycles : in natural;
       constant msg        : in string
    ) is
    begin
       for i in 0 to max_cycles loop
+
          if tready_i = '1' then
             return;
          end if;
+
          wait until rising_edge(clk_i);
       end loop;
 
       assert false
          report msg
          severity failure;
-   end procedure;
+   end procedure wait_ready_high;
 
    procedure wait_ready_low (
-      signal clk_i       : in std_logic;
-      signal tready_i    : in std_logic;
+      signal clk_i        : in std_logic;
+      signal tready_i     : in std_logic;
       constant max_cycles : in natural;
       constant msg        : in string
    ) is
    begin
       for i in 0 to max_cycles loop
+
          if tready_i = '0' then
             return;
          end if;
+
          wait until rising_edge(clk_i);
       end loop;
 
       assert false
          report msg
          severity failure;
-   end procedure;
+   end procedure wait_ready_low;
 
    procedure expect_ready_low_for (
       signal clk_i    : in std_logic;
@@ -124,13 +128,13 @@ architecture tb of lime_txpct_fifo_tb is
             report msg
             severity failure;
       end loop;
-   end procedure;
+   end procedure expect_ready_low_for;
 
    procedure axis_send_word (
-      signal clk_i      : in  std_logic;
-      signal tdata_o    : out std_logic_vector(127 downto 0);
-      signal tvalid_o   : out std_logic;
-      signal tready_i   : in  std_logic;
+      signal clk_i       : in  std_logic;
+      signal tdata_o     : out std_logic_vector(127 downto 0);
+      signal tvalid_o    : out std_logic;
+      signal tready_i    : in  std_logic;
       constant data_word : in  std_logic_vector(127 downto 0)
    ) is
    begin
@@ -144,7 +148,7 @@ architecture tb of lime_txpct_fifo_tb is
 
       tvalid_o <= '0';
       tdata_o  <= (others => '0');
-   end procedure;
+   end procedure axis_send_word;
 
    function form_packet_header (
       constant sample_nr_i      : in std_logic_vector(63 downto 0);
@@ -162,20 +166,20 @@ architecture tb of lime_txpct_fifo_tb is
       v_header(4) := sync_dis_i;
 
       return v_header;
-   end function;
+   end function form_packet_header;
 
    procedure axis_send_packet (
-      signal clk_i              : in  std_logic;
-      signal tdata_o            : out std_logic_vector(127 downto 0);
-      signal tvalid_o           : out std_logic;
-      signal tready_i           : in  std_logic;
-      constant sample_nr_i      : in  std_logic_vector(63 downto 0);
-      constant sync_dis_i       : in  std_logic;
-      constant payload_words_i  : in  natural;
-      constant payload_seed_i   : in  natural
+      signal clk_i             : in  std_logic;
+      signal tdata_o           : out std_logic_vector(127 downto 0);
+      signal tvalid_o          : out std_logic;
+      signal tready_i          : in  std_logic;
+      constant sample_nr_i     : in  std_logic_vector(63 downto 0);
+      constant sync_dis_i      : in  std_logic;
+      constant payload_words_i : in  natural;
+      constant payload_seed_i  : in  natural
    ) is
-      constant c_header : std_logic_vector(127 downto 0) :=
-         form_packet_header(sample_nr_i, sync_dis_i, payload_words_i);
+      constant c_HEADER : std_logic_vector(127 downto 0) :=
+                                                            form_packet_header(sample_nr_i, sync_dis_i, payload_words_i);
 
       variable v_payload : std_logic_vector(127 downto 0);
    begin
@@ -185,7 +189,7 @@ architecture tb of lime_txpct_fifo_tb is
          v_payload := std_logic_vector(to_unsigned(payload_seed_i + i, 128));
          axis_send_word(clk_i, tdata_o, tvalid_o, tready_i, v_payload);
       end loop;
-   end procedure;
+   end procedure axis_send_packet;
 
    procedure wait_packet_store_complete (
       signal clk_i        : in std_logic;
@@ -200,26 +204,28 @@ architecture tb of lime_txpct_fifo_tb is
       wait until rising_edge(clk_i);
 
       wait_ready_high(clk_i, tready_i, max_cycles, msg);
-   end procedure;
+   end procedure wait_packet_store_complete;
 
    procedure wait_pct_valid_high (
-      signal clk_i       : in std_logic;
-      signal pct_valid_i : in std_logic;
+      signal clk_i        : in std_logic;
+      signal pct_valid_i  : in std_logic;
       constant max_cycles : in natural;
       constant msg        : in string
    ) is
    begin
       for i in 0 to max_cycles loop
+
          if pct_valid_i = '1' then
             return;
          end if;
+
          wait until rising_edge(clk_i);
       end loop;
 
       assert false
          report msg
          severity failure;
-   end procedure;
+   end procedure wait_pct_valid_high;
 
    procedure wait_pct_header (
       signal clk_i        : in std_logic;
@@ -230,16 +236,18 @@ architecture tb of lime_txpct_fifo_tb is
    ) is
    begin
       for i in 0 to max_cycles loop
+
          if pct_header_i = header_i then
             return;
          end if;
+
          wait until rising_edge(clk_i);
       end loop;
 
       assert false
          report msg
          severity failure;
-   end procedure;
+   end procedure wait_pct_header;
 
    procedure wait_m_axis_valid_high (
       signal clk_i          : in std_logic;
@@ -249,16 +257,18 @@ architecture tb of lime_txpct_fifo_tb is
    ) is
    begin
       for i in 0 to max_cycles loop
+
          if m_axis_valid_i = '1' then
             return;
          end if;
+
          wait until rising_edge(clk_i);
       end loop;
 
       assert false
          report msg
          severity failure;
-   end procedure;
+   end procedure wait_m_axis_valid_high;
 
    procedure pulse_one_clk (
       signal clk_i : in std_logic;
@@ -268,7 +278,7 @@ architecture tb of lime_txpct_fifo_tb is
       sig_o <= '1';
       wait until rising_edge(clk_i);
       sig_o <= '0';
-   end procedure;
+   end procedure pulse_one_clk;
 
    procedure read_packet_no_backpressure (
       signal clk_i             : in  std_logic;
@@ -284,18 +294,18 @@ architecture tb of lime_txpct_fifo_tb is
       constant payload_seed_i  : in  natural;
       constant msg_i           : in  string
    ) is
-      constant c_expected_header : std_logic_vector(127 downto 0) :=
-         form_packet_header(sample_nr_i, sync_dis_i, payload_words_i);
+      constant c_EXPECTED_HEADER : std_logic_vector(127 downto 0) :=
+                                                                     form_packet_header(sample_nr_i, sync_dis_i, payload_words_i);
 
       variable v_expected_payload : std_logic_vector(127 downto 0);
    begin
       wait_pct_header(
-         clk_i,
-         pct_header_i,
-         c_expected_header,
-         20,
-         msg_i & " failed: expected pct_header did not become valid"
-      );
+                      clk_i,
+                      pct_header_i,
+                      c_expected_header,
+                      20,
+                      msg_i & " failed: expected pct_header did not become valid"
+                   );
 
       m_axis_tready_o <= '1';
 
@@ -309,18 +319,17 @@ architecture tb of lime_txpct_fifo_tb is
 
       for i in 0 to payload_words_i - 1 loop
          wait_m_axis_valid_high(
-            clk_i,
-            m_axis_tvalid_i,
-            20,
-            msg_i & " failed: m_axis_tvalid did not assert"
-         );
+                                clk_i,
+                                m_axis_tvalid_i,
+                                20,
+                                msg_i & " failed: m_axis_tvalid did not assert"
+                             );
 
          assert sync_dis_i = '0' or pct_valid_i = '0'
             report msg_i & " failed: pct_valid asserted for sync_dis packet"
             severity failure;
 
-         v_expected_payload :=
-            std_logic_vector(to_unsigned(payload_seed_i + i, 128));
+         v_expected_payload := std_logic_vector(to_unsigned(payload_seed_i + i, 128));
 
          assert m_axis_tdata_i = v_expected_payload
             report msg_i & " failed: m_axis payload data mismatch"
@@ -330,11 +339,12 @@ architecture tb of lime_txpct_fifo_tb is
       end loop;
 
       m_axis_tready_o <= '0';
-   end procedure;
+   end procedure read_packet_no_backpressure;
 
    -- Large-geometry suite: production-size packets (255 payload words = one 4 KB USB
    -- packet), all address bits of the payload RAM, wrap-around, and the
    -- payload_buff_cnt (LMS64C 0x0201) clamp / release behaviour.
+
    procedure large_geometry_cases (
       signal clk_i         : in  std_logic;
       signal rst_o         : out std_logic;
@@ -356,29 +366,40 @@ architecture tb of lime_txpct_fifo_tb is
       -- packets of c_PW words (<= 255 = one 4 KB USB packet) without reaching the clamped
       -- payload threshold, so only the metadata-full stall can start the stream.
       constant c_FIT_255 : natural := c_MAX_PACKETS + 1;
-      constant c_USB_PW  : natural := 255;                               -- one 4 KB USB packet
+      constant c_USB_PW  : natural := 255;                                 -- one 4 KB USB packet
       constant c_PW      : natural := minimum(255, (c_MAX_FIFO_WORDS - 1) / c_FIT_255);
 
-      procedure send (constant n : natural; constant words : natural; constant tag : string) is
+      procedure send (
+         constant n     : natural;
+         constant words : natural;
+         constant tag   : string
+      ) is
       begin
          axis_send_packet(clk_i, s_tdata_o, s_tvalid_o, s_tready_i,
-            std_logic_vector(to_unsigned(n, 64)), '1', words, n * 4096);
+                          std_logic_vector(to_unsigned(n, 64)), '1', words, n * 4096);
          wait_packet_store_complete(clk_i, s_tready_i, 20, tag & " write " & integer'image(n));
-      end procedure;
+      end procedure send;
 
-      procedure recv (constant n : natural; constant words : natural; constant tag : string) is
+      procedure recv (
+         constant n     : natural;
+         constant words : natural;
+         constant tag   : string
+      ) is
       begin
          read_packet_no_backpressure(clk_i, pct_rd_o, pct_valid_i, pct_header_i, m_tdata_i, m_tvalid_i, m_tready_o,
-            std_logic_vector(to_unsigned(n, 64)), '1', words, n * 4096, tag & " read " & integer'image(n));
-      end procedure;
+                                     std_logic_vector(to_unsigned(n, 64)), '1', words, n * 4096, tag & " read " & integer'image(n));
+      end procedure recv;
 
-      procedure expect_held (constant tag : string) is
+      procedure expect_held (
+         constant tag : string
+      ) is
       begin
          wait_clk_cycles(clk_i, 10);
          assert m_tvalid_i = '0'
             report tag & " failed: stream started before the buffering threshold"
             severity failure;
-      end procedure;
+      end procedure expect_held;
+
    begin
       ---------------------------------------------------------------------------
       -- L1: payload_buff_cnt = 0xFFFF (clamped to g_MAX_FIFO_WORDS). g_MAX_PACKETS + 1 packets
@@ -396,7 +417,7 @@ architecture tb of lime_txpct_fifo_tb is
       expect_held("CASE L1");
       -- Last packet fills the metadata: s_axis_tready stays low afterwards (no store-complete wait).
       axis_send_packet(clk_i, s_tdata_o, s_tvalid_o, s_tready_i,
-         std_logic_vector(to_unsigned(c_FIT_255, 64)), '1', c_PW, c_FIT_255 * 4096);
+                       std_logic_vector(to_unsigned(c_FIT_255, 64)), '1', c_PW, c_FIT_255 * 4096);
       wait_clk_cycles(clk_i, 3);
       assert s_tready_i = '0'
          report "CASE L1 failed: s_axis_tready high with g_MAX_PACKETS + 1 packets stored"
@@ -457,7 +478,7 @@ architecture tb of lime_txpct_fifo_tb is
       for n in 1 to c_MAX_PACKETS loop
          recv(n, c_PW_FULL, "CASE L4");
       end loop;
-   end procedure;
+   end procedure large_geometry_cases;
 
 begin
 
@@ -469,45 +490,48 @@ begin
          g_MAX_PACKETS    => c_MAX_PACKETS
       )
       port map (
-         clk           => clk,
-         rst           => rst,
+         CLK => clk,
+         RST => rst,
 
-         s_axis_tdata  => s_axis_tdata,
-         s_axis_tvalid => s_axis_tvalid,
-         s_axis_tready => s_axis_tready,
+         S_AXIS_TDATA  => s_axis_tdata,
+         S_AXIS_TVALID => s_axis_tvalid,
+         S_AXIS_TREADY => s_axis_tready,
 
-         m_axis_tdata  => m_axis_tdata,
-         m_axis_tvalid => m_axis_tvalid,
-         m_axis_tready => m_axis_tready,
+         M_AXIS_TDATA  => m_axis_tdata,
+         M_AXIS_TVALID => m_axis_tvalid,
+         M_AXIS_TREADY => m_axis_tready,
 
-         pct_buff_cnt     => pct_buff_cnt,
-         payload_buff_cnt => payload_buff_cnt,
-         pct_rd           => pct_rd,
-         pct_clr          => pct_clr,
-         pct_valid        => pct_valid,
-         pct_header       => pct_header
+         PCT_BUFF_CNT     => pct_buff_cnt,
+         PAYLOAD_BUFF_CNT => payload_buff_cnt,
+         PCT_RD           => pct_rd,
+         PCT_CLR          => pct_clr,
+         PCT_VALID        => pct_valid,
+         PCT_HEADER       => pct_header
       );
 
-   stimulus : process
+   stimulus : process is
+
       constant c_SHORT_PACKET_WORDS     : natural := 1;
       constant c_LONG_PACKET_WORDS      : natural := 8;
       constant c_TOO_LARGE_PACKET_WORDS : natural := c_MAX_FIFO_WORDS + 1;
 
-      variable v_expected_header : std_logic_vector(127 downto 0);
+      variable v_expected_header  : std_logic_vector(127 downto 0);
       variable v_expected_payload : std_logic_vector(127 downto 0);
+
    begin
+
       pct_buff_cnt     <= x"00";
       payload_buff_cnt <= (others => '0');
       s_axis_tvalid    <= '0';
-      s_axis_tdata  <= (others => '0');
-      m_axis_tready <= '0';
-      pct_rd        <= '0';
-      pct_clr       <= '0';
+      s_axis_tdata     <= (others => '0');
+      m_axis_tready    <= '0';
+      pct_rd           <= '0';
+      pct_clr          <= '0';
 
       if not c_SMALL then
          large_geometry_cases(clk, rst, s_axis_tdata, s_axis_tvalid, s_axis_tready,
-            m_axis_tdata, m_axis_tvalid, m_axis_tready, pct_buff_cnt, payload_buff_cnt,
-            pct_rd, pct_valid, pct_header);
+                              m_axis_tdata, m_axis_tvalid, m_axis_tready, pct_buff_cnt, payload_buff_cnt,
+                              pct_rd, pct_valid, pct_header);
          report "All enabled lime_txpct_fifo tests passed (" & integer'image(c_MAX_FIFO_WORDS) &
                 " words / " & integer'image(c_MAX_PACKETS) & " packets)";
          wait_clk_cycles(clk, 5);
@@ -522,29 +546,29 @@ begin
       reset_dut(clk, rst);
 
       wait_ready_high(
-         clk,
-         s_axis_tready,
-         10,
-         "CASE 1 failed: DUT did not become ready after reset"
-      );
+                      clk,
+                      s_axis_tready,
+                      10,
+                      "CASE 1 failed: DUT did not become ready after reset"
+                   );
 
       axis_send_packet(
-         clk,
-         s_axis_tdata,
-         s_axis_tvalid,
-         s_axis_tready,
-         x"0000000000000001",
-         '0',
-         c_SHORT_PACKET_WORDS,
-         16#10#
-      );
+                       clk,
+                       s_axis_tdata,
+                       s_axis_tvalid,
+                       s_axis_tready,
+                       x"0000000000000001",
+                       '0',
+                       c_SHORT_PACKET_WORDS,
+                       16#10#
+                    );
 
       wait_packet_store_complete(
-         clk,
-         s_axis_tready,
-         10,
-         "CASE 1 failed: DUT did not complete the short packet write"
-      );
+                                 clk,
+                                 s_axis_tready,
+                                 10,
+                                 "CASE 1 failed: DUT did not complete the short packet write"
+                              );
 
       -------------------------------------------------------------------------
       -- CASE 2: long packet write
@@ -554,29 +578,29 @@ begin
       reset_dut(clk, rst);
 
       wait_ready_high(
-         clk,
-         s_axis_tready,
-         10,
-         "CASE 2 failed: DUT did not become ready after reset"
-      );
+                      clk,
+                      s_axis_tready,
+                      10,
+                      "CASE 2 failed: DUT did not become ready after reset"
+                   );
 
       axis_send_packet(
-         clk,
-         s_axis_tdata,
-         s_axis_tvalid,
-         s_axis_tready,
-         x"0000000000000002",
-         '1',
-         c_LONG_PACKET_WORDS,
-         16#20#
-      );
+                       clk,
+                       s_axis_tdata,
+                       s_axis_tvalid,
+                       s_axis_tready,
+                       x"0000000000000002",
+                       '1',
+                       c_LONG_PACKET_WORDS,
+                       16#20#
+                    );
 
       wait_packet_store_complete(
-         clk,
-         s_axis_tready,
-         10,
-         "CASE 2 failed: DUT did not complete the long packet write"
-      );
+                                 clk,
+                                 s_axis_tready,
+                                 10,
+                                 "CASE 2 failed: DUT did not complete the long packet write"
+                              );
 
       -------------------------------------------------------------------------
       -- CASE 3: metadata slots full
@@ -590,42 +614,42 @@ begin
 
       for p in 1 to c_MAX_PACKETS loop
          wait_ready_high(
-            clk,
-            s_axis_tready,
-            10,
-            "CASE 3 failed: DUT did not become ready for packet " & integer'image(p)
-         );
+                         clk,
+                         s_axis_tready,
+                         10,
+                         "CASE 3 failed: DUT did not become ready for packet " & integer'image(p)
+                      );
 
          axis_send_packet(
-            clk,
-            s_axis_tdata,
-            s_axis_tvalid,
-            s_axis_tready,
-            std_logic_vector(to_unsigned(16#30# + p, 64)),
-            '0',
-            c_SHORT_PACKET_WORDS,
-            16#30# + p
-         );
+                          clk,
+                          s_axis_tdata,
+                          s_axis_tvalid,
+                          s_axis_tready,
+                          std_logic_vector(to_unsigned(16#30# + p, 64)),
+                          '0',
+                          c_SHORT_PACKET_WORDS,
+                          16#30# + p
+                       );
 
          wait_packet_store_complete(
-            clk,
-            s_axis_tready,
-            10,
-            "CASE 3 failed: DUT did not complete packet " & integer'image(p)
-         );
+                                    clk,
+                                    s_axis_tready,
+                                    10,
+                                    "CASE 3 failed: DUT did not complete packet " & integer'image(p)
+                                 );
       end loop;
 
       -- Final packet that fills the remaining slot
       axis_send_packet(
-         clk,
-         s_axis_tdata,
-         s_axis_tvalid,
-         s_axis_tready,
-         std_logic_vector(to_unsigned(16#30# + c_MAX_PACKETS + 1, 64)),
-         '0',
-         c_SHORT_PACKET_WORDS,
-         16#30# + c_MAX_PACKETS + 1
-      );
+                       clk,
+                       s_axis_tdata,
+                       s_axis_tvalid,
+                       s_axis_tready,
+                       std_logic_vector(to_unsigned(16#30# + c_MAX_PACKETS + 1, 64)),
+                       '0',
+                       c_SHORT_PACKET_WORDS,
+                       16#30# + c_MAX_PACKETS + 1
+                    );
 
       wait_clk_cycles(clk, 5);
 
@@ -634,11 +658,11 @@ begin
          severity failure;
 
       expect_ready_low_for(
-         clk,
-         s_axis_tready,
-         10,
-         "CASE 3 failed: s_axis_tready reasserted while prefetched metadata plus RAM slots were full"
-      );
+                           clk,
+                           s_axis_tready,
+                           10,
+                           "CASE 3 failed: s_axis_tready reasserted while prefetched metadata plus RAM slots were full"
+                        );
 
       -------------------------------------------------------------------------
       -- CASE 4: packet payload does not fit payload memory
@@ -650,41 +674,41 @@ begin
       reset_dut(clk, rst);
 
       wait_ready_high(
-         clk,
-         s_axis_tready,
-         10,
-         "CASE 4 failed: DUT did not become ready for oversized packet header"
-      );
+                      clk,
+                      s_axis_tready,
+                      10,
+                      "CASE 4 failed: DUT did not become ready for oversized packet header"
+                   );
 
       axis_send_word(
-         clk,
-         s_axis_tdata,
-         s_axis_tvalid,
-         s_axis_tready,
-         form_packet_header(
-            x"0000000000000005",
-            '0',
-            c_TOO_LARGE_PACKET_WORDS
-         )
-      );
+                     clk,
+                     s_axis_tdata,
+                     s_axis_tvalid,
+                     s_axis_tready,
+                     form_packet_header(
+                                          x"0000000000000005",
+                                          '0',
+                                          c_TOO_LARGE_PACKET_WORDS
+                                       )
+                  );
 
       wait_ready_low(
-         clk,
-         s_axis_tready,
-         10,
-         "CASE 4 failed: s_axis_tready did not go low after oversized packet header"
-      );
+                     clk,
+                     s_axis_tready,
+                     10,
+                     "CASE 4 failed: s_axis_tready did not go low after oversized packet header"
+                  );
 
       -- Present first payload word. It must not be accepted because tready stays low.
       s_axis_tdata  <= std_logic_vector(to_unsigned(16#50#, 128));
       s_axis_tvalid <= '1';
 
       expect_ready_low_for(
-         clk,
-         s_axis_tready,
-         20,
-         "CASE 4 failed: DUT accepted payload for oversized packet"
-      );
+                           clk,
+                           s_axis_tready,
+                           20,
+                           "CASE 4 failed: DUT accepted payload for oversized packet"
+                        );
 
       s_axis_tvalid <= '0';
       s_axis_tdata  <= (others => '0');
@@ -698,30 +722,29 @@ begin
 
          reset_dut(clk, rst);
 
-         v_expected_header :=
-            form_packet_header(
-               x"0000000000000006",
-               '0',
-               3
-            );
+         v_expected_header := form_packet_header(
+                                                 x"0000000000000006",
+                                                 '0',
+                                                 3
+                                              );
 
          axis_send_packet(
-            clk,
-            s_axis_tdata,
-            s_axis_tvalid,
-            s_axis_tready,
-            x"0000000000000006",
-            '0',
-            3,
-            16#60#
-         );
+                          clk,
+                          s_axis_tdata,
+                          s_axis_tvalid,
+                          s_axis_tready,
+                          x"0000000000000006",
+                          '0',
+                          3,
+                          16#60#
+                       );
 
          wait_pct_valid_high(
-            clk,
-            pct_valid,
-            20,
-            "CASE 5 failed: pct_valid did not assert after committed packet"
-         );
+                             clk,
+                             pct_valid,
+                             20,
+                             "CASE 5 failed: pct_valid did not assert after committed packet"
+                          );
 
          assert pct_header = v_expected_header
             report "CASE 5 failed: pct_header mismatch"
@@ -733,14 +756,13 @@ begin
          -- Consume three payload words with one-cycle backpressure between words.
          for i in 0 to 2 loop
             wait_m_axis_valid_high(
-               clk,
-               m_axis_tvalid,
-               20,
-               "CASE 5 failed: m_axis_tvalid did not assert"
-            );
+                                   clk,
+                                   m_axis_tvalid,
+                                   20,
+                                   "CASE 5 failed: m_axis_tvalid did not assert"
+                                );
 
-            v_expected_payload :=
-               std_logic_vector(to_unsigned(16#60# + i, 128));
+            v_expected_payload := std_logic_vector(to_unsigned(16#60# + i, 128));
 
             assert m_axis_tdata = v_expected_payload
                report "CASE 5 failed: m_axis payload data mismatch"
@@ -769,22 +791,22 @@ begin
          reset_dut(clk, rst);
 
          axis_send_packet(
-            clk,
-            s_axis_tdata,
-            s_axis_tvalid,
-            s_axis_tready,
-            x"0000000000000007",
-            '0',
-            2,
-            16#70#
-         );
+                          clk,
+                          s_axis_tdata,
+                          s_axis_tvalid,
+                          s_axis_tready,
+                          x"0000000000000007",
+                          '0',
+                          2,
+                          16#70#
+                       );
 
          wait_pct_valid_high(
-            clk,
-            pct_valid,
-            20,
-            "CASE 6 failed: pct_valid did not assert before clear"
-         );
+                             clk,
+                             pct_valid,
+                             20,
+                             "CASE 6 failed: pct_valid did not assert before clear"
+                          );
 
          pulse_one_clk(clk, pct_clr);
 
@@ -809,144 +831,144 @@ begin
 
          -- First batch writes 15 of 16 payload RAM words.
          axis_send_packet(
-            clk,
-            s_axis_tdata,
-            s_axis_tvalid,
-            s_axis_tready,
-            x"0000000000000008",
-            '0',
-            8,
-            16#80#
-         );
+                          clk,
+                          s_axis_tdata,
+                          s_axis_tvalid,
+                          s_axis_tready,
+                          x"0000000000000008",
+                          '0',
+                          8,
+                          16#80#
+                       );
 
          wait_packet_store_complete(
-            clk,
-            s_axis_tready,
-            10,
-            "CASE 7 failed: DUT did not complete packet 1 before packet 2"
-         );
+                                    clk,
+                                    s_axis_tready,
+                                    10,
+                                    "CASE 7 failed: DUT did not complete packet 1 before packet 2"
+                                 );
 
          axis_send_packet(
-            clk,
-            s_axis_tdata,
-            s_axis_tvalid,
-            s_axis_tready,
-            x"0000000000000009",
-            '0',
-            7,
-            16#90#
-         );
+                          clk,
+                          s_axis_tdata,
+                          s_axis_tvalid,
+                          s_axis_tready,
+                          x"0000000000000009",
+                          '0',
+                          7,
+                          16#90#
+                       );
 
          wait_packet_store_complete(
-            clk,
-            s_axis_tready,
-            10,
-            "CASE 7 failed: DUT did not complete packet 2 before readout"
-         );
+                                    clk,
+                                    s_axis_tready,
+                                    10,
+                                    "CASE 7 failed: DUT did not complete packet 2 before readout"
+                                 );
 
          read_packet_no_backpressure(
-            clk,
-            pct_rd,
-            pct_valid,
-            pct_header,
-            m_axis_tdata,
-            m_axis_tvalid,
-            m_axis_tready,
-            x"0000000000000008",
-            '0',
-            8,
-            16#80#,
-            "CASE 7 packet 1"
-         );
+                                     clk,
+                                     pct_rd,
+                                     pct_valid,
+                                     pct_header,
+                                     m_axis_tdata,
+                                     m_axis_tvalid,
+                                     m_axis_tready,
+                                     x"0000000000000008",
+                                     '0',
+                                     8,
+                                     16#80#,
+                                     "CASE 7 packet 1"
+                                  );
 
          read_packet_no_backpressure(
-            clk,
-            pct_rd,
-            pct_valid,
-            pct_header,
-            m_axis_tdata,
-            m_axis_tvalid,
-            m_axis_tready,
-            x"0000000000000009",
-            '0',
-            7,
-            16#90#,
-            "CASE 7 packet 2"
-         );
+                                     clk,
+                                     pct_rd,
+                                     pct_valid,
+                                     pct_header,
+                                     m_axis_tdata,
+                                     m_axis_tvalid,
+                                     m_axis_tready,
+                                     x"0000000000000009",
+                                     '0',
+                                     7,
+                                     16#90#,
+                                     "CASE 7 packet 2"
+                                  );
 
          wait_packet_store_complete(
-            clk,
-            s_axis_tready,
-            20,
-            "CASE 7 failed: DUT did not become ready for wraparound packet 3"
-         );
+                                    clk,
+                                    s_axis_tready,
+                                    20,
+                                    "CASE 7 failed: DUT did not become ready for wraparound packet 3"
+                                 );
 
          -- Second batch crosses the payload RAM address boundary.
          axis_send_packet(
-            clk,
-            s_axis_tdata,
-            s_axis_tvalid,
-            s_axis_tready,
-            x"000000000000000A",
-            '0',
-            6,
-            16#A0#
-         );
+                          clk,
+                          s_axis_tdata,
+                          s_axis_tvalid,
+                          s_axis_tready,
+                          x"000000000000000A",
+                          '0',
+                          6,
+                          16#A0#
+                       );
 
          wait_packet_store_complete(
-            clk,
-            s_axis_tready,
-            10,
-            "CASE 7 failed: DUT did not complete packet 3 before packet 4"
-         );
+                                    clk,
+                                    s_axis_tready,
+                                    10,
+                                    "CASE 7 failed: DUT did not complete packet 3 before packet 4"
+                                 );
 
          axis_send_packet(
-            clk,
-            s_axis_tdata,
-            s_axis_tvalid,
-            s_axis_tready,
-            x"000000000000000B",
-            '0',
-            5,
-            16#B0#
-         );
+                          clk,
+                          s_axis_tdata,
+                          s_axis_tvalid,
+                          s_axis_tready,
+                          x"000000000000000B",
+                          '0',
+                          5,
+                          16#B0#
+                       );
 
          wait_packet_store_complete(
-            clk,
-            s_axis_tready,
-            10,
-            "CASE 7 failed: DUT did not complete packet 4 before readout"
-         );
+                                    clk,
+                                    s_axis_tready,
+                                    10,
+                                    "CASE 7 failed: DUT did not complete packet 4 before readout"
+                                 );
 
          read_packet_no_backpressure(
-            clk,
-            pct_rd,
-            pct_valid,
-            pct_header,
-            m_axis_tdata,
-            m_axis_tvalid,
-            m_axis_tready,
-            x"000000000000000A",
-            '0',
-            6,
-            16#A0#,
-            "CASE 7 packet 3"
-         );
+                                     clk,
+                                     pct_rd,
+                                     pct_valid,
+                                     pct_header,
+                                     m_axis_tdata,
+                                     m_axis_tvalid,
+                                     m_axis_tready,
+                                     x"000000000000000A",
+                                     '0',
+                                     6,
+                                     16#A0#,
+                                     "CASE 7 packet 3"
+                                  );
 
          read_packet_no_backpressure(
-            clk,
-            pct_rd,
-            pct_valid,
-            pct_header,
-            m_axis_tdata,
-            m_axis_tvalid,
-            m_axis_tready,
-            x"000000000000000B",
-            '0',
-            5,
-            16#B0#,
-            "CASE 7 packet 4"
-         );
+                                     clk,
+                                     pct_rd,
+                                     pct_valid,
+                                     pct_header,
+                                     m_axis_tdata,
+                                     m_axis_tvalid,
+                                     m_axis_tready,
+                                     x"000000000000000B",
+                                     '0',
+                                     5,
+                                     16#B0#,
+                                     "CASE 7 packet 4"
+                                  );
 
          wait_clk_cycles(clk, 3);
 
@@ -966,37 +988,37 @@ begin
          reset_dut(clk, rst);
 
          axis_send_packet(
-            clk,
-            s_axis_tdata,
-            s_axis_tvalid,
-            s_axis_tready,
-            x"000000000000000C",
-            '1',
-            4,
-            16#C0#
-         );
+                          clk,
+                          s_axis_tdata,
+                          s_axis_tvalid,
+                          s_axis_tready,
+                          x"000000000000000C",
+                          '1',
+                          4,
+                          16#C0#
+                       );
 
          wait_packet_store_complete(
-            clk,
-            s_axis_tready,
-            10,
-            "CASE 8 failed: DUT did not complete sync_dis packet write"
-         );
+                                    clk,
+                                    s_axis_tready,
+                                    10,
+                                    "CASE 8 failed: DUT did not complete sync_dis packet write"
+                                 );
 
          read_packet_no_backpressure(
-            clk,
-            pct_rd,
-            pct_valid,
-            pct_header,
-            m_axis_tdata,
-            m_axis_tvalid,
-            m_axis_tready,
-            x"000000000000000C",
-            '1',
-            4,
-            16#C0#,
-            "CASE 8 sync_dis packet"
-         );
+                                     clk,
+                                     pct_rd,
+                                     pct_valid,
+                                     pct_header,
+                                     m_axis_tdata,
+                                     m_axis_tvalid,
+                                     m_axis_tready,
+                                     x"000000000000000C",
+                                     '1',
+                                     4,
+                                     16#C0#,
+                                     "CASE 8 sync_dis packet"
+                                  );
 
          wait_clk_cycles(clk, 3);
 
@@ -1021,22 +1043,22 @@ begin
 
          -- Send 1st sync_dis packet
          axis_send_packet(
-            clk,
-            s_axis_tdata,
-            s_axis_tvalid,
-            s_axis_tready,
-            x"0000000000000091",
-            '1',
-            3,
-            16#910#
-         );
+                          clk,
+                          s_axis_tdata,
+                          s_axis_tvalid,
+                          s_axis_tready,
+                          x"0000000000000091",
+                          '1',
+                          3,
+                          16#910#
+                       );
 
          wait_packet_store_complete(
-            clk,
-            s_axis_tready,
-            10,
-            "CASE 9 failed: DUT did not complete packet 1 write"
-         );
+                                    clk,
+                                    s_axis_tready,
+                                    10,
+                                    "CASE 9 failed: DUT did not complete packet 1 write"
+                                 );
 
          -- Verify m_axis_tvalid remains '0' (held due to pre-buffering)
          for i in 1 to 10 loop
@@ -1048,53 +1070,53 @@ begin
 
          -- Send 2nd sync_dis packet (meets threshold of 1 extra packet)
          axis_send_packet(
-            clk,
-            s_axis_tdata,
-            s_axis_tvalid,
-            s_axis_tready,
-            x"0000000000000092",
-            '1',
-            3,
-            16#920#
-         );
+                          clk,
+                          s_axis_tdata,
+                          s_axis_tvalid,
+                          s_axis_tready,
+                          x"0000000000000092",
+                          '1',
+                          3,
+                          16#920#
+                       );
 
          wait_packet_store_complete(
-            clk,
-            s_axis_tready,
-            10,
-            "CASE 9 failed: DUT did not complete packet 2 write"
-         );
+                                    clk,
+                                    s_axis_tready,
+                                    10,
+                                    "CASE 9 failed: DUT did not complete packet 2 write"
+                                 );
 
          -- Now streaming should begin; read packet 1 then packet 2
          read_packet_no_backpressure(
-            clk,
-            pct_rd,
-            pct_valid,
-            pct_header,
-            m_axis_tdata,
-            m_axis_tvalid,
-            m_axis_tready,
-            x"0000000000000091",
-            '1',
-            3,
-            16#910#,
-            "CASE 9 packet 1"
-         );
+                                     clk,
+                                     pct_rd,
+                                     pct_valid,
+                                     pct_header,
+                                     m_axis_tdata,
+                                     m_axis_tvalid,
+                                     m_axis_tready,
+                                     x"0000000000000091",
+                                     '1',
+                                     3,
+                                     16#910#,
+                                     "CASE 9 packet 1"
+                                  );
 
          read_packet_no_backpressure(
-            clk,
-            pct_rd,
-            pct_valid,
-            pct_header,
-            m_axis_tdata,
-            m_axis_tvalid,
-            m_axis_tready,
-            x"0000000000000092",
-            '1',
-            3,
-            16#920#,
-            "CASE 9 packet 2"
-         );
+                                     clk,
+                                     pct_rd,
+                                     pct_valid,
+                                     pct_header,
+                                     m_axis_tdata,
+                                     m_axis_tvalid,
+                                     m_axis_tready,
+                                     x"0000000000000092",
+                                     '1',
+                                     3,
+                                     16#920#,
+                                     "CASE 9 packet 2"
+                                  );
 
          wait_clk_cycles(clk, 3);
 
@@ -1115,15 +1137,15 @@ begin
 
          -- Packet 1
          axis_send_packet(
-            clk,
-            s_axis_tdata,
-            s_axis_tvalid,
-            s_axis_tready,
-            x"00000000000000A1",
-            '1',
-            2,
-            16#A10#
-         );
+                          clk,
+                          s_axis_tdata,
+                          s_axis_tvalid,
+                          s_axis_tready,
+                          x"00000000000000A1",
+                          '1',
+                          2,
+                          16#A10#
+                       );
          wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 10 failed on packet 1 write");
 
          wait_clk_cycles(clk, 5);
@@ -1133,15 +1155,15 @@ begin
 
          -- Packet 2
          axis_send_packet(
-            clk,
-            s_axis_tdata,
-            s_axis_tvalid,
-            s_axis_tready,
-            x"00000000000000A2",
-            '1',
-            2,
-            16#A20#
-         );
+                          clk,
+                          s_axis_tdata,
+                          s_axis_tvalid,
+                          s_axis_tready,
+                          x"00000000000000A2",
+                          '1',
+                          2,
+                          16#A20#
+                       );
          wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 10 failed on packet 2 write");
 
          wait_clk_cycles(clk, 5);
@@ -1151,34 +1173,34 @@ begin
 
          -- Packet 3 (meets threshold)
          axis_send_packet(
-            clk,
-            s_axis_tdata,
-            s_axis_tvalid,
-            s_axis_tready,
-            x"00000000000000A3",
-            '1',
-            2,
-            16#A30#
-         );
+                          clk,
+                          s_axis_tdata,
+                          s_axis_tvalid,
+                          s_axis_tready,
+                          x"00000000000000A3",
+                          '1',
+                          2,
+                          16#A30#
+                       );
          wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 10 failed on packet 3 write");
 
          read_packet_no_backpressure(
-            clk, pct_rd, pct_valid, pct_header,
-            m_axis_tdata, m_axis_tvalid, m_axis_tready,
-            x"00000000000000A1", '1', 2, 16#A10#, "CASE 10 packet 1"
-         );
+                                     clk, pct_rd, pct_valid, pct_header,
+                                     m_axis_tdata, m_axis_tvalid, m_axis_tready,
+                                     x"00000000000000A1", '1', 2, 16#A10#, "CASE 10 packet 1"
+                                  );
 
          read_packet_no_backpressure(
-            clk, pct_rd, pct_valid, pct_header,
-            m_axis_tdata, m_axis_tvalid, m_axis_tready,
-            x"00000000000000A2", '1', 2, 16#A20#, "CASE 10 packet 2"
-         );
+                                     clk, pct_rd, pct_valid, pct_header,
+                                     m_axis_tdata, m_axis_tvalid, m_axis_tready,
+                                     x"00000000000000A2", '1', 2, 16#A20#, "CASE 10 packet 2"
+                                  );
 
          read_packet_no_backpressure(
-            clk, pct_rd, pct_valid, pct_header,
-            m_axis_tdata, m_axis_tvalid, m_axis_tready,
-            x"00000000000000A3", '1', 2, 16#A30#, "CASE 10 packet 3"
-         );
+                                     clk, pct_rd, pct_valid, pct_header,
+                                     m_axis_tdata, m_axis_tvalid, m_axis_tready,
+                                     x"00000000000000A3", '1', 2, 16#A30#, "CASE 10 packet 3"
+                                  );
 
          wait_clk_cycles(clk, 3);
          assert m_axis_tvalid = '0'
@@ -1198,15 +1220,15 @@ begin
 
          for p in 1 to 3 loop
             axis_send_packet(
-               clk,
-               s_axis_tdata,
-               s_axis_tvalid,
-               s_axis_tready,
-               std_logic_vector(to_unsigned(16#B0# + p, 64)),
-               '1',
-               2,
-               16#B00# + p * 16
-            );
+                             clk,
+                             s_axis_tdata,
+                             s_axis_tvalid,
+                             s_axis_tready,
+                             std_logic_vector(to_unsigned(16#B0# + p, 64)),
+                             '1',
+                             2,
+                             16#B00# + p * 16
+                          );
             wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 11 failed on packet write " & integer'image(p));
 
             wait_clk_cycles(clk, 5);
@@ -1217,27 +1239,27 @@ begin
 
          -- Packet 4 (meets threshold)
          axis_send_packet(
-            clk,
-            s_axis_tdata,
-            s_axis_tvalid,
-            s_axis_tready,
-            x"00000000000000B4",
-            '1',
-            2,
-            16#B40#
-         );
+                          clk,
+                          s_axis_tdata,
+                          s_axis_tvalid,
+                          s_axis_tready,
+                          x"00000000000000B4",
+                          '1',
+                          2,
+                          16#B40#
+                       );
          wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 11 failed on packet 4 write");
 
          for p in 1 to 4 loop
             read_packet_no_backpressure(
-               clk, pct_rd, pct_valid, pct_header,
-               m_axis_tdata, m_axis_tvalid, m_axis_tready,
-               std_logic_vector(to_unsigned(16#B0# + p, 64)),
-               '1',
-               2,
-               16#B00# + p * 16,
-               "CASE 11 packet " & integer'image(p)
-            );
+                                        clk, pct_rd, pct_valid, pct_header,
+                                        m_axis_tdata, m_axis_tvalid, m_axis_tready,
+                                        std_logic_vector(to_unsigned(16#B0# + p, 64)),
+                                        '1',
+                                        2,
+                                        16#B00# + p * 16,
+                                        "CASE 11 packet " & integer'image(p)
+                                     );
          end loop;
 
          wait_clk_cycles(clk, 3);
@@ -1258,28 +1280,28 @@ begin
 
          -- Pre-buffer 2 packets to start stream
          axis_send_packet(
-            clk, s_axis_tdata, s_axis_tvalid, s_axis_tready,
-            x"00000000000000C1", '1', 2, 16#C10#
-         );
+                          clk, s_axis_tdata, s_axis_tvalid, s_axis_tready,
+                          x"00000000000000C1", '1', 2, 16#C10#
+                       );
          wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 12 failed on packet 1 write");
 
          axis_send_packet(
-            clk, s_axis_tdata, s_axis_tvalid, s_axis_tready,
-            x"00000000000000C2", '1', 2, 16#C20#
-         );
+                          clk, s_axis_tdata, s_axis_tvalid, s_axis_tready,
+                          x"00000000000000C2", '1', 2, 16#C20#
+                       );
          wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 12 failed on packet 2 write");
 
          -- Read out packet 1 and 2
          read_packet_no_backpressure(
-            clk, pct_rd, pct_valid, pct_header,
-            m_axis_tdata, m_axis_tvalid, m_axis_tready,
-            x"00000000000000C1", '1', 2, 16#C10#, "CASE 12 packet 1"
-         );
+                                     clk, pct_rd, pct_valid, pct_header,
+                                     m_axis_tdata, m_axis_tvalid, m_axis_tready,
+                                     x"00000000000000C1", '1', 2, 16#C10#, "CASE 12 packet 1"
+                                  );
          read_packet_no_backpressure(
-            clk, pct_rd, pct_valid, pct_header,
-            m_axis_tdata, m_axis_tvalid, m_axis_tready,
-            x"00000000000000C2", '1', 2, 16#C20#, "CASE 12 packet 2"
-         );
+                                     clk, pct_rd, pct_valid, pct_header,
+                                     m_axis_tdata, m_axis_tvalid, m_axis_tready,
+                                     x"00000000000000C2", '1', 2, 16#C20#, "CASE 12 packet 2"
+                                  );
 
          -- Stream is now active. FIFO is empty.
          wait_clk_cycles(clk, 10);
@@ -1289,17 +1311,17 @@ begin
 
          -- Send a single subsequent packet (Packet 3)
          axis_send_packet(
-            clk, s_axis_tdata, s_axis_tvalid, s_axis_tready,
-            x"00000000000000C3", '1', 2, 16#C30#
-         );
+                          clk, s_axis_tdata, s_axis_tvalid, s_axis_tready,
+                          x"00000000000000C3", '1', 2, 16#C30#
+                       );
          wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 12 failed on packet 3 write");
 
          -- It should stream out IMMEDIATELY without waiting for an extra packet because stream is already active!
          read_packet_no_backpressure(
-            clk, pct_rd, pct_valid, pct_header,
-            m_axis_tdata, m_axis_tvalid, m_axis_tready,
-            x"00000000000000C3", '1', 2, 16#C30#, "CASE 12 packet 3 (continuous stream)"
-         );
+                                     clk, pct_rd, pct_valid, pct_header,
+                                     m_axis_tdata, m_axis_tvalid, m_axis_tready,
+                                     x"00000000000000C3", '1', 2, 16#C30#, "CASE 12 packet 3 (continuous stream)"
+                                  );
 
          wait_clk_cycles(clk, 3);
          assert m_axis_tvalid = '0'
@@ -1319,24 +1341,24 @@ begin
 
          -- Send 1 sync_dis = '0' packet
          axis_send_packet(
-            clk, s_axis_tdata, s_axis_tvalid, s_axis_tready,
-            x"00000000000000D1", '0', 3, 16#D10#
-         );
+                          clk, s_axis_tdata, s_axis_tvalid, s_axis_tready,
+                          x"00000000000000D1", '0', 3, 16#D10#
+                       );
          wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 13 failed on packet 1 write");
 
          -- pct_valid must assert immediately despite pct_buff_cnt = "011"
          wait_pct_valid_high(
-            clk,
-            pct_valid,
-            10,
-            "CASE 13 failed: pct_valid did not assert immediately for sync_dis=0 packet"
-         );
+                             clk,
+                             pct_valid,
+                             10,
+                             "CASE 13 failed: pct_valid did not assert immediately for sync_dis=0 packet"
+                          );
 
          read_packet_no_backpressure(
-            clk, pct_rd, pct_valid, pct_header,
-            m_axis_tdata, m_axis_tvalid, m_axis_tready,
-            x"00000000000000D1", '0', 3, 16#D10#, "CASE 13 sync_dis=0 packet"
-         );
+                                     clk, pct_rd, pct_valid, pct_header,
+                                     m_axis_tdata, m_axis_tvalid, m_axis_tready,
+                                     x"00000000000000D1", '0', 3, 16#D10#, "CASE 13 sync_dis=0 packet"
+                                  );
 
          wait_clk_cycles(clk, 3);
          assert pct_valid = '0'
@@ -1348,9 +1370,9 @@ begin
 
          -- Send another sync_dis = '0' packet and discard with pct_clr
          axis_send_packet(
-            clk, s_axis_tdata, s_axis_tvalid, s_axis_tready,
-            x"00000000000000D2", '0', 2, 16#D20#
-         );
+                          clk, s_axis_tdata, s_axis_tvalid, s_axis_tready,
+                          x"00000000000000D2", '0', 2, 16#D20#
+                       );
          wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 13 failed on packet 2 write");
 
          wait_pct_valid_high(clk, pct_valid, 10, "CASE 13 failed: pct_valid did not assert for packet 2");
@@ -1615,15 +1637,15 @@ begin
          -- Send 3 packets (1 in rd_meta + 2 in metadata_mem: total 3 packets < 4 packets required by capped threshold 3)
          for p in 1 to 3 loop
             axis_send_packet(
-               clk,
-               s_axis_tdata,
-               s_axis_tvalid,
-               s_axis_tready,
-               std_logic_vector(to_unsigned(16#150# + p, 64)),
-               '1',
-               2,
-               16#1500# + (p * 16#10#)
-            );
+                             clk,
+                             s_axis_tdata,
+                             s_axis_tvalid,
+                             s_axis_tready,
+                             std_logic_vector(to_unsigned(16#150# + p, 64)),
+                             '1',
+                             2,
+                             16#1500# + (p * 16#10#)
+                          );
             wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 21 packet " & integer'image(p));
          end loop;
 
@@ -1635,33 +1657,33 @@ begin
 
          -- Send 4th packet (total 4 packets = 3 extra packets, satisfying capped threshold)
          axis_send_packet(
-            clk,
-            s_axis_tdata,
-            s_axis_tvalid,
-            s_axis_tready,
-            x"0000000000000154",
-            '1',
-            2,
-            16#1540#
-         );
+                          clk,
+                          s_axis_tdata,
+                          s_axis_tvalid,
+                          s_axis_tready,
+                          x"0000000000000154",
+                          '1',
+                          2,
+                          16#1540#
+                       );
          wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 21 packet 4");
 
          -- Read all 4 packets
          for p in 1 to 4 loop
             read_packet_no_backpressure(
-               clk,
-               pct_rd,
-               pct_valid,
-               pct_header,
-               m_axis_tdata,
-               m_axis_tvalid,
-               m_axis_tready,
-               std_logic_vector(to_unsigned(16#150# + p, 64)),
-               '1',
-               2,
-               16#1500# + (p * 16#10#),
-               "CASE 21 read packet " & integer'image(p)
-            );
+                                        clk,
+                                        pct_rd,
+                                        pct_valid,
+                                        pct_header,
+                                        m_axis_tdata,
+                                        m_axis_tvalid,
+                                        m_axis_tready,
+                                        std_logic_vector(to_unsigned(16#150# + p, 64)),
+                                        '1',
+                                        2,
+                                        16#1500# + (p * 16#10#),
+                                        "CASE 21 read packet " & integer'image(p)
+                                     );
          end loop;
 
          wait_clk_cycles(clk, 3);
@@ -1719,15 +1741,15 @@ begin
          -- Send 3 packets with 4 words each (3 packets, 12 words: neither threshold satisfied)
          for p in 1 to 3 loop
             axis_send_packet(
-               clk,
-               s_axis_tdata,
-               s_axis_tvalid,
-               s_axis_tready,
-               std_logic_vector(to_unsigned(16#170# + p, 64)),
-               '1',
-               4,
-               16#1700# + (p * 16#10#)
-            );
+                             clk,
+                             s_axis_tdata,
+                             s_axis_tvalid,
+                             s_axis_tready,
+                             std_logic_vector(to_unsigned(16#170# + p, 64)),
+                             '1',
+                             4,
+                             16#1700# + (p * 16#10#)
+                          );
             wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 23 packet " & integer'image(p));
          end loop;
 
@@ -1738,32 +1760,32 @@ begin
 
          -- Send 4th packet with 4 words (total 4 packets, 16 words: both capped thresholds satisfied)
          axis_send_packet(
-            clk,
-            s_axis_tdata,
-            s_axis_tvalid,
-            s_axis_tready,
-            x"0000000000000174",
-            '1',
-            4,
-            16#1740#
-         );
+                          clk,
+                          s_axis_tdata,
+                          s_axis_tvalid,
+                          s_axis_tready,
+                          x"0000000000000174",
+                          '1',
+                          4,
+                          16#1740#
+                       );
          wait_packet_store_complete(clk, s_axis_tready, 10, "CASE 23 packet 4");
 
          for p in 1 to 4 loop
             read_packet_no_backpressure(
-               clk,
-               pct_rd,
-               pct_valid,
-               pct_header,
-               m_axis_tdata,
-               m_axis_tvalid,
-               m_axis_tready,
-               std_logic_vector(to_unsigned(16#170# + p, 64)),
-               '1',
-               4,
-               16#1700# + (p * 16#10#),
-               "CASE 23 read packet " & integer'image(p)
-            );
+                                        clk,
+                                        pct_rd,
+                                        pct_valid,
+                                        pct_header,
+                                        m_axis_tdata,
+                                        m_axis_tvalid,
+                                        m_axis_tready,
+                                        std_logic_vector(to_unsigned(16#170# + p, 64)),
+                                        '1',
+                                        4,
+                                        16#1700# + (p * 16#10#),
+                                        "CASE 23 read packet " & integer'image(p)
+                                     );
          end loop;
 
          wait_clk_cycles(clk, 3);
@@ -1783,6 +1805,7 @@ begin
       -- The stream must still start once the 4th packet's payload cannot fit.
       -------------------------------------------------------------------------
       for c in 24 to 25 loop
+
          if c_ENABLE_M_AXIS_TESTS then
             report "CASE " & integer'image(c) & ": unreachable threshold released on write-side stall";
 
@@ -1797,12 +1820,12 @@ begin
 
             for p in 1 to 3 loop
                axis_send_packet(
-                  clk, s_axis_tdata, s_axis_tvalid, s_axis_tready,
-                  std_logic_vector(to_unsigned(16#180# + p, 64)),
-                  '1', 5, 16#1800# + p * 16#10#
-               );
+                                clk, s_axis_tdata, s_axis_tvalid, s_axis_tready,
+                                std_logic_vector(to_unsigned(16#180# + p, 64)),
+                                '1', 5, 16#1800# + p * 16#10#
+                             );
                wait_packet_store_complete(clk, s_axis_tready, 10,
-                  "CASE " & integer'image(c) & " failed on packet write " & integer'image(p));
+                                          "CASE " & integer'image(c) & " failed on packet write " & integer'image(p));
             end loop;
 
             -- Threshold not met and writer not stalled yet: output must stay gated
@@ -1813,28 +1836,28 @@ begin
 
             -- 4th packet header: payload (5 words) does not fit in remaining 1 word -> writer stalls
             axis_send_word(clk, s_axis_tdata, s_axis_tvalid, s_axis_tready,
-               form_packet_header(std_logic_vector(to_unsigned(16#184#, 64)), '1', 5));
+                           form_packet_header(std_logic_vector(to_unsigned(16#184#, 64)), '1', 5));
 
             -- Stall must release the gate
             wait_m_axis_valid_high(clk, m_axis_tvalid, 20,
-               "CASE " & integer'image(c) & " failed: stream did not start after write-side stall (deadlock)");
+                                   "CASE " & integer'image(c) & " failed: stream did not start after write-side stall (deadlock)");
 
             read_packet_no_backpressure(clk, pct_rd, pct_valid, pct_header, m_axis_tdata, m_axis_tvalid, m_axis_tready,
-               std_logic_vector(to_unsigned(16#181#, 64)), '1', 5, 16#1810#,
-               "CASE " & integer'image(c) & " read packet 1");
+                                        std_logic_vector(to_unsigned(16#181#, 64)), '1', 5, 16#1810#,
+                                        "CASE " & integer'image(c) & " read packet 1");
 
             -- Space freed: finish 4th packet payload
             for i in 0 to 4 loop
                axis_send_word(clk, s_axis_tdata, s_axis_tvalid, s_axis_tready,
-                  std_logic_vector(to_unsigned(16#1840# + i, 128)));
+                              std_logic_vector(to_unsigned(16#1840# + i, 128)));
             end loop;
             wait_packet_store_complete(clk, s_axis_tready, 10,
-               "CASE " & integer'image(c) & " failed on packet write 4");
+                                       "CASE " & integer'image(c) & " failed on packet write 4");
 
             for p in 2 to 4 loop
                read_packet_no_backpressure(clk, pct_rd, pct_valid, pct_header, m_axis_tdata, m_axis_tvalid, m_axis_tready,
-                  std_logic_vector(to_unsigned(16#180# + p, 64)), '1', 5, 16#1800# + p * 16#10#,
-                  "CASE " & integer'image(c) & " read packet " & integer'image(p));
+                                           std_logic_vector(to_unsigned(16#180# + p, 64)), '1', 5, 16#1800# + p * 16#10#,
+                                           "CASE " & integer'image(c) & " read packet " & integer'image(p));
             end loop;
 
             wait_clk_cycles(clk, 3);
@@ -1842,11 +1865,13 @@ begin
                report "CASE " & integer'image(c) & " failed: m_axis_tvalid should deassert after all packets read"
                severity failure;
          end if;
+
       end loop;
 
       report "All enabled lime_txpct_fifo tests passed";
       wait_clk_cycles(clk, 5);
       finish;
-   end process;
 
-end architecture;
+   end process stimulus;
+
+end architecture tb;

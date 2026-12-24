@@ -14,45 +14,49 @@
 -- along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 library ieee;
-    use ieee.std_logic_1164.all;
-    use ieee.numeric_std.all;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
 
 entity edge_detector is
    generic (
-      EDGE_RISE  :  std_logic ;
-      EDGE_FALL  :  std_logic ;
-      NUM_PULSES :  positive range 1 to 1023 := 2
-   ) ;
+      g_EDGE_RISE  : std_logic;
+      g_EDGE_FALL  : std_logic;
+      g_NUM_PULSES : positive range 1 to 1023 := 2
+   );
    port (
-      clock      :  in std_logic ;
-      reset      :  in std_logic ;
-      sync_in    :  in std_logic ;
-      pulse_out  : out std_logic
-   ) ;
-end entity ;
+      CLOCK      : in    std_logic;
+      RESET      : in    std_logic;
+      SYNC_IN    : in    std_logic;
+      PULSE_OUT  : out   std_logic
+   );
+end entity edge_detector;
 
 architecture arch of edge_detector is
-   signal pulses : std_logic_vector( NUM_PULSES - 1 downto 0 ) ;
+
+   signal pulses : std_logic_vector(g_NUM_PULSES - 1 downto 0);
+
 begin
 
-   process( clock )
+   pulses_proc : process (CLOCK) is
    begin
-      if( rising_edge( clock ) ) then
-         if( reset = '1' ) then
-            pulses <= ( others => sync_in ) ;
-            pulse_out <= '0' ;
+
+      if (rising_edge(CLOCK)) then
+         if (RESET = '1') then
+            pulses    <= (others => SYNC_IN);
+            PULSE_OUT <= '0';
          else
-            pulses <= sync_in & pulses( NUM_PULSES - 1 downto 1 ) ;
+            pulses <= SYNC_IN & pulses(g_NUM_PULSES - 1 downto 1);
 
-            if( EDGE_RISE = '1' and pulses(1 downto 0) = "10" ) then
-               pulse_out <= '1' ;
-            elsif ( EDGE_FALL = '1' and pulses(1 downto 0) = "01" ) then
-               pulse_out <= '1' ;
+            if (g_EDGE_RISE = '1' and pulses(1 downto 0) = "10") then
+               PULSE_OUT <= '1';
+            elsif (g_EDGE_FALL = '1' and pulses(1 downto 0) = "01") then
+               PULSE_OUT <= '1';
             else
-               pulse_out <= '0' ;
-            end if ;
-         end if ;
-      end if ;
-   end process ;
+               PULSE_OUT <= '0';
+            end if;
+         end if;
+      end if;
 
-end architecture ;
+   end process pulses_proc;
+
+end architecture arch;

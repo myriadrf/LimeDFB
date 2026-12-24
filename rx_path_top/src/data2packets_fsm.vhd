@@ -11,14 +11,14 @@
 -- ----------------------------------------------------------------------------
 
 library ieee;
-   use ieee.std_logic_1164.all;
-   use ieee.numeric_std.all;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
 
 -- ----------------------------------------------------------------------------
 -- Entity declaration
 -- ----------------------------------------------------------------------------
 
-entity DATA2PACKETS_FSM is
+entity data2packets_fsm is
    port (
       ACLK                 : in    std_logic;
       ARESET_N             : in    std_logic;
@@ -45,44 +45,44 @@ entity DATA2PACKETS_FSM is
       DBG_STATE            : out   std_logic_vector(3 downto 0);
       DBG_WR_CNT           : out   std_logic_vector(15 downto 0)
    );
-end entity DATA2PACKETS_FSM;
+end entity data2packets_fsm;
 
 -- ----------------------------------------------------------------------------
 -- Architecture
 -- ----------------------------------------------------------------------------
 
-architecture ARCH of DATA2PACKETS_FSM is
+architecture arch of data2packets_fsm is
 
    -- declare signals,  components here
 
-   type STATE_TYPE is (IDLE, DROP_SAMPLES, WR_HEADER, WR_PAYLOAD, PCT_END);
+   type t_STATE is (IDLE, DROP_SAMPLES, WR_HEADER, WR_PAYLOAD, PCT_END);
 
-   signal current_state, next_state : STATE_TYPE;
+   signal current_state, next_state   : t_STATE;
 
-   signal space_required            : unsigned(15 downto 0);
+   signal space_required              : unsigned(15 downto 0);
 
-   constant MAX_BUFFER_WORDS        : unsigned(15 downto 0) := x"0200";
+   constant c_MAX_BUFFER_WORDS        : unsigned(15 downto 0) := x"0200";
 
-   signal s_axis_tready_reg         : std_logic;
+   signal s_axis_tready_reg           : std_logic;
 
-   signal m_axis_tvalid_reg         : std_logic;
-   signal m_axis_tdata_reg          : std_logic_vector(M_AXIS_TDATA'length-1 downto 0);
-   signal m_axis_tlast_reg          : std_logic;
+   signal m_axis_tvalid_reg           : std_logic;
+   signal m_axis_tdata_reg            : std_logic_vector(M_AXIS_TDATA'length - 1 downto 0);
+   signal m_axis_tlast_reg            : std_logic;
 
-   signal pct_wrcnt                 : unsigned(15 downto 0);
+   signal pct_wrcnt                   : unsigned(15 downto 0);
 
 begin
 
-   DBG_STATE <=   x"0" when current_state = IDLE else
-                  x"1" when current_state = DROP_SAMPLES else
-                  x"2" when current_state = WR_HEADER else
-                  x"3" when current_state = WR_PAYLOAD else
-                  x"4" when current_state = PCT_END else
-                  x"F";
+   DBG_STATE <= x"0" when current_state = IDLE else
+                x"1" when current_state = DROP_SAMPLES else
+                x"2" when current_state = WR_HEADER else
+                x"3" when current_state = WR_PAYLOAD else
+                x"4" when current_state = PCT_END else
+                x"F";
 
    DBG_WR_CNT <= std_logic_vector(pct_wrcnt);
 
-   process (ACLK, ARESET_N) is
+   space_required_proc : process (ACLK, ARESET_N) is
    begin
 
       if (ARESET_N = '0') then
@@ -91,12 +91,12 @@ begin
          space_required <= unsigned(WR_DATA_COUNT_AXIS) + unsigned(PCT_SIZE);
       end if;
 
-   end process;
+   end process space_required_proc;
 
    -- ----------------------------------------------------------------------------
    -- State machine
    -- ----------------------------------------------------------------------------
-   FSM_F : process (ACLK, ARESET_N) is
+   fsm_f : process (ACLK, ARESET_N) is
    begin
 
       if (ARESET_N = '0') then
@@ -105,12 +105,12 @@ begin
          current_state <= next_state;
       end if;
 
-   end process FSM_F;
+   end process fsm_f;
 
    -- ----------------------------------------------------------------------------
    -- state machine combo
    -- ----------------------------------------------------------------------------
-   FSM : process (all) is
+   fsm : process (all) is
    begin
 
       next_state <= current_state;
@@ -120,7 +120,7 @@ begin
          when IDLE => -- state
 
             if (S_AXIS_TVALID = '1') then
-               if (space_required >= MAX_BUFFER_WORDS) then
+               if (space_required >= c_MAX_BUFFER_WORDS) then
                   next_state <= DROP_SAMPLES;
                else
                   next_state <= WR_HEADER;
@@ -133,7 +133,7 @@ begin
          -- whole frame of bit packed samples is dropped.
          when DROP_SAMPLES =>
 
-            if ((space_required <= MAX_BUFFER_WORDS) and (S_AXIS_TVALID = '1') and (S_AXIS_TLAST = '1')) then
+            if ((space_required <= c_MAX_BUFFER_WORDS) and (S_AXIS_TVALID = '1') and (S_AXIS_TLAST = '1')) then
                next_state <= IDLE;
             else
                next_state <= DROP_SAMPLES;
@@ -158,12 +158,14 @@ begin
 
       end case;
 
-   end process FSM;
+   end process fsm;
 
-   DBG_DROP_SAMPLES <= '1' when (current_state = DROP_SAMPLES) else '0';
-   DBG_WR_HEADER    <= '1' when (current_state = WR_HEADER)    else '0';
+   DBG_DROP_SAMPLES <= '1' when (current_state = DROP_SAMPLES) else
+                       '0';
+   DBG_WR_HEADER    <= '1' when (current_state = WR_HEADER) else
+                       '0';
 
-   process (ACLK, ARESET_N) is
+   m_axis_tvalid_reg_proc : process (ACLK, ARESET_N) is
    begin
 
       if (ARESET_N = '0') then
@@ -177,9 +179,9 @@ begin
          end if;
       end if;
 
-   end process;
+   end process m_axis_tvalid_reg_proc;
 
-   process (ACLK, ARESET_N) is
+   s_axis_tready_reg_proc : process (ACLK, ARESET_N) is
    begin
 
       if (ARESET_N = '0') then
@@ -196,9 +198,9 @@ begin
          end if;
       end if;
 
-   end process;
+   end process s_axis_tready_reg_proc;
 
-   process (ACLK, ARESET_N) is
+   pct_wrcnt_proc : process (ACLK, ARESET_N) is
    begin
 
       if (ARESET_N = '0') then
@@ -214,9 +216,9 @@ begin
          end if;
       end if;
 
-   end process;
+   end process pct_wrcnt_proc;
 
-   process (ACLK, ARESET_N) is
+   m_axis_tlast_reg_proc : process (ACLK, ARESET_N) is
    begin
 
       if (ARESET_N = '0') then
@@ -229,9 +231,9 @@ begin
          end if;
       end if;
 
-   end process;
+   end process m_axis_tlast_reg_proc;
 
-   process (ACLK, ARESET_N) is
+   m_axis_tdata_reg_proc : process (ACLK, ARESET_N) is
    begin
 
       if (ARESET_N = '0') then
@@ -246,7 +248,7 @@ begin
          end if;
       end if;
 
-   end process;
+   end process m_axis_tdata_reg_proc;
 
    -- ----------------------------------------------------------------------------
    -- Output ports
@@ -259,4 +261,4 @@ begin
    M_AXIS_TDATA  <= m_axis_tdata_reg;
    M_AXIS_TLAST  <= m_axis_tlast_reg;
 
-end architecture ARCH;
+end architecture arch;

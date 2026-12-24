@@ -266,29 +266,29 @@ class TXPathTop(LiteXModule):
             p_g_MAX_FIFO_WORDS  = PCT_MAX_SIZE//16,
             p_g_MAX_PACKETS     = BUFF_COUNT,
 
-            i_clk               = ClockSignal(m_clk_domain),
-            i_rst               = ~m_reset_n,
-            i_s_axis_tdata      = conv_64_to_128.source.data,
-            i_s_axis_tvalid     = conv_64_to_128.source.valid,
-            o_s_axis_tready     = p2d_wr_sink_ready,
+            i_CLK               = ClockSignal(m_clk_domain),
+            i_RST               = ~m_reset_n,
+            i_S_AXIS_TDATA      = conv_64_to_128.source.data,
+            i_S_AXIS_TVALID     = conv_64_to_128.source.valid,
+            o_S_AXIS_TREADY     = p2d_wr_sink_ready,
 
-            o_m_axis_tdata      = data_pad_tdata,
-            o_m_axis_tvalid     = data_pad_tvalid,
-            i_m_axis_tready     = data_pad_tready,
+            o_M_AXIS_TDATA      = data_pad_tdata,
+            o_M_AXIS_TVALID     = data_pad_tvalid,
+            i_M_AXIS_TREADY     = data_pad_tready,
 
-            i_pct_buff_cnt      = pct_buff_cnt,
-            i_payload_buff_cnt  = payload_buff_cnt,
-            i_pct_rd            = pct_rd,
-            i_pct_clr           = pct_clear,
-            o_pct_valid         = pct_valid,
-            o_pct_header        = pct_header,
+            i_PCT_BUFF_CNT      = pct_buff_cnt,
+            i_PAYLOAD_BUFF_CNT  = payload_buff_cnt,
+            i_PCT_RD            = pct_rd,
+            i_PCT_CLR           = pct_clear,
+            o_PCT_VALID         = pct_valid,
+            o_PCT_HEADER        = pct_header,
 
-            o_debug_packets_avail    = self.txpct_fifo_debug_packets_avail,
-            o_debug_packets_reserved = self.txpct_fifo_debug_packets_reserved,
-            o_debug_store_state      = self.txpct_fifo_debug_store_state,
-            o_debug_read_state       = self.txpct_fifo_debug_read_state,
-            o_debug_payload_used     = self.txpct_fifo_debug_payload_used,
-            o_debug_payload_will_fit = self.txpct_fifo_debug_payload_will_fit
+            o_DEBUG_PACKETS_AVAIL    = self.txpct_fifo_debug_packets_avail,
+            o_DEBUG_PACKETS_RESERVED = self.txpct_fifo_debug_packets_reserved,
+            o_DEBUG_STORE_STATE      = self.txpct_fifo_debug_store_state,
+            o_DEBUG_READ_STATE       = self.txpct_fifo_debug_read_state,
+            o_DEBUG_PAYLOAD_USED     = self.txpct_fifo_debug_payload_used,
+            o_DEBUG_PAYLOAD_WILL_FIT = self.txpct_fifo_debug_payload_will_fit
         )
 
         self.comb += data_pad_tlast.eq(0)
@@ -349,7 +349,7 @@ class TXPathTop(LiteXModule):
             i_BYPASS        = unpack_bypass,
         )
         if not output4channels:
-            self.sample_unpack = VHDLInstance(platform, "SAMPLE_UNPACK",
+            self.sample_unpack = VHDLInstance(platform, "sample_unpack",
                 files = ["gateware/LimeDFB/tx_path_top/src/sample_unpack.vhd"],
 
                 # Clk/Reset.
